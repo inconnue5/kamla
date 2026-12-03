@@ -5,15 +5,53 @@ import { createMusic } from './music.js';
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const screens = [...document.querySelectorAll('.screen')];
 const petals = document.getElementById('petals');
-const counter = document.getElementById('counter');
-const bouquetBtn = document.getElementById('bouquetBtn');
-const music = createMusic({ host: document.getElementById('songPlayer') });
 const scene = createScene(document.getElementById('scene'), { reducedMotion });
+const music = createMusic();
 
 if (!scene) document.body.classList.add('no-webgl');
 
+const soundToggle = document.getElementById('soundToggle');
+const soundLabel = document.getElementById('soundLabel');
+const slides = [...document.querySelectorAll('.slide')];
+const dotsHost = document.getElementById('slideDots');
+const progressBar = document.getElementById('slideProgress');
+const letterWrap = document.getElementById('letterWrap');
+const letterCard = document.querySelector('.letter-card');
+
 let current = 'intro';
-let awakened = 0;
+let slideIndex = 0;
+let slideTimer = null;
+let progressTween = null;
+
+function updateSoundUI() {
+  if (music.hasFailed()) {
+    soundLabel.textContent = 'open song ↗';
+    soundToggle.classList.remove('on');
+    return;
+  }
+  const on = music.isOn();
+  soundToggle.classList.toggle('on', on);
+  soundLabel.textContent = on ? 'sound on' : 'tap for sound';
+  soundToggle.setAttribute('aria-label', on ? 'Turn off the music' : 'Turn on the music');
+}
+
+soundToggle.addEventListener('click', (event) => {
+  event.stopPropagation();
+  if (music.hasFailed()) {
+    window.open(music.fallbackUrl, '_blank', 'noopener,noreferrer');
+    return;
+  }
+  music.toggleSound();
+  updateSoundUI();
+});
+
+let firstGesture = true;
+document.addEventListener('pointerdown', () => {
+  if (!firstGesture) return;
+  firstGesture = false;
+  music.enableSound();
+  updateSoundUI();
+}, { once: false });
 
 function shower(n) {
   if (reducedMotion) return;
@@ -39,20 +77,58 @@ function chime(frequency = 660) {
     oscillator.type = 'sine';
     oscillator.frequency.value = frequency;
     gain.gain.setValueAtTime(.0001, context.currentTime);
-    gain.gain.exponentialRampToValueAtTime(.05, context.currentTime + .02);
+    gain.gain.exponentialRampToValueAtTime(.045, context.currentTime + .02);
     gain.gain.exponentialRampToValueAtTime(.0001, context.currentTime + .45);
     oscillator.connect(gain);
     gain.connect(context.destination);
     oscillator.start();
     oscillator.stop(context.currentTime + .46);
   } catch (error) {
-    /* audio is a bonus, never a blocker */
+    /* the song is enough */
   }
 }
 
+/* --- Photo diaporama --- */
+slides.forEach((_, i) => {
+  const dot = document.createElement('button');
+  dot.className = 'slide-dot';
+  dot.type = 'button';
+  dot.setAttribute('aria-label', `Show photo ${i + 1}`);
+  dot.addEventListener('click', () => showSlide(i));
+  dotsHost.appendChild(dot);
+});
+const dots = [...dotsHost.querySelectorAll('.slide-dot')];
+
+function scheduleNext() {
+  clearTimeout(slideTimer);
+  progressTween?.kill();
+  if (current !== 'memories' || reducedMotion) return;
+  progressTween = gsap.fromTo(progressBar, { width: '0%' }, { width: '100%', duration: 5, ease: 'none' });
+  slideTimer = setTimeout(() => showSlide((slideIndex + 1) % slides.length), 5000);
+}
+
+function showSlide(index) {
+  slideIndex = (index + slides.length) % slides.length;
+  slides.forEach((slide, i) => slide.classList.toggle('active', i === slideIndex));
+  dots.forEach((dot, i) => dot.classList.toggle('active', i === slideIndex));
+  const caption = slides[slideIndex].querySelector('figcaption');
+  if (caption && !reducedMotion) {
+    gsap.fromTo(caption, { opacity: 0, y: 8 }, { opacity: 1, y: 0, duration: .7, delay: .25 });
+  }
+  scheduleNext();
+}
+
+document.getElementById('slidePrev').addEventListener('click', () => showSlide(slideIndex - 1));
+document.getElementById('slideNext').addEventListener('click', () => showSlide(slideIndex + 1));
+document.addEventListener('keydown', (event) => {
+  if (current !== 'memories') return;
+  if (event.key === 'ArrowRight') showSlide(slideIndex + 1);
+  if (event.key === 'ArrowLeft') showSlide(slideIndex - 1);
+});
+
+/* --- Navigation --- */
 function go(id) {
   if (!id || id === current) return;
-  if (current === 'music' && id !== 'music') music.pause();
   current = id;
   scene?.setScreen(id);
 
@@ -64,22 +140,24 @@ function go(id) {
   const active = screens.find((screen) => screen.id === id);
   if (active && !reducedMotion) {
     gsap.fromTo(active.children,
-      { opacity: 0, y: 22 },
-      { opacity: 1, y: 0, duration: .7, stagger: .06, ease: 'power2.out', delay: .18, overwrite: true });
+      { opacity: 0, y: 20 },
+      { opacity: 1, y: 0, duration: .75, stagger: .06, ease: 'power2.out', delay: .15, overwrite: true });
   }
-  if (id === 'final') shower(28);
-}
 
-function awaken(index) {
-  if (index < 0 || index > 4) return;
-  const key = document.querySelector(`.flower-key[data-flower="${index}"]`);
-  if (key?.dataset.awake === 'true') return;
-  if (key) key.dataset.awake = 'true';
-  chime(620 + index * 90);
-  scene?.bloomFlower(index);
-  awakened += 1;
-  counter.textContent = `${awakened} / 5 flowers awakened`;
-  if (awakened === 5) bouquetBtn.classList.remove('hidden');
+  if (id === 'memories') {
+    showSlide(slideIndex);
+  } else {
+    clearTimeout(slideTimer);
+    progressTween?.kill();
+  }
+
+  if (id === 'letter' && !reducedMotion) {
+    gsap.fromTo('.letter-line',
+      { opacity: 0, y: 16, rotateX: -6 },
+      { opacity: 1, y: 0, rotateX: 0, duration: .8, stagger: .12, ease: 'power2.out', delay: .35 });
+  }
+
+  if (id === 'final') shower(30);
 }
 
 document.querySelectorAll('[data-next]').forEach((button) => {
@@ -89,52 +167,37 @@ document.querySelectorAll('[data-next]').forEach((button) => {
   });
 });
 
-document.querySelectorAll('.flower-key').forEach((button) => {
-  button.addEventListener('click', () => awaken(Number(button.dataset.flower)));
-});
-
-document.getElementById('scene').addEventListener('click', (event) => {
-  if (current !== 'garden' || !scene) return;
-  awaken(scene.pickFlower(event.clientX, event.clientY));
-});
-
-document.querySelectorAll('.reason').forEach((card) => {
-  card.addEventListener('click', () => {
-    chime(520 + Number(card.dataset.reason) * 110);
-    card.classList.toggle('open');
+/* --- Letter tilt --- */
+letterWrap.addEventListener('pointermove', (event) => {
+  if (reducedMotion || current !== 'letter') return;
+  const rect = letterWrap.getBoundingClientRect();
+  const x = (event.clientX - rect.left) / rect.width - .5;
+  const y = (event.clientY - rect.top) / rect.height - .5;
+  gsap.to(letterCard, {
+    rotateY: x * 9,
+    rotateX: -y * 7,
+    transformPerspective: 1100,
+    duration: .5,
+    ease: 'power2.out',
+    overwrite: true,
   });
 });
-
-document.getElementById('playSong').addEventListener('click', () => {
-  chime(780);
-  music.play();
+letterWrap.addEventListener('pointerleave', () => {
+  gsap.to(letterCard, { rotateY: 0, rotateX: 0, duration: .8, ease: 'power2.out', overwrite: true });
 });
 
 document.getElementById('replay').addEventListener('click', () => {
-  awakened = 0;
-  counter.textContent = '0 / 5 flowers awakened';
-  bouquetBtn.classList.add('hidden');
-  document.querySelectorAll('.flower-key').forEach((key) => { key.dataset.awake = 'false'; });
-  document.querySelectorAll('.reason').forEach((card) => card.classList.remove('open'));
   petals.innerHTML = '';
-  scene?.resetFlowers();
+  slideIndex = 0;
+  dots.forEach((dot, i) => dot.classList.toggle('active', i === 0));
   go('intro');
 });
-
-// Simple visible flowers when WebGL is unavailable.
-if (!scene) {
-  const host = document.getElementById('flowerKeys');
-  host.classList.remove('sr-only');
-  host.style.cssText = 'display:flex;flex-wrap:wrap;gap:10px;justify-content:center';
-  host.querySelectorAll('.flower-key').forEach((button) => {
-    button.classList.remove('sr-only-focusable');
-    button.style.cssText = 'border:1px solid #ffc4d4;background:rgba(199,62,104,.6);color:#fff;border-radius:999px;padding:10px 16px;cursor:pointer;font:12px Georgia,serif';
-    button.textContent = '🌸';
-  });
-}
 
 screens.forEach((screen) => {
   screen.setAttribute('aria-hidden', screen.id === current ? 'false' : 'true');
 });
 scene?.setScreen('intro');
+showSlide(0);
+clearTimeout(slideTimer);
+updateSoundUI();
 shower(8);

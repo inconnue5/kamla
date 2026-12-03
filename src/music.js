@@ -20,50 +20,96 @@ function loadYouTubeAPI() {
   });
 }
 
-export function createMusic({ host }) {
+/**
+ * Starts the song immediately, muted (the only way browsers allow background
+ * playback). Sound is enabled on the visitor's first tap via `enableSound()`.
+ */
+export function createMusic() {
   let player = null;
   let loading = null;
+  let soundOn = false;
+  let failed = false;
+  let wantsSound = false;
 
-  function fallback() {
-    host.innerHTML = '';
-    const link = document.createElement('a');
-    link.href = VIDEO_URL;
-    link.target = '_blank';
-    link.rel = 'noopener noreferrer';
-    link.textContent = 'Watch “All of Me” on YouTube ↗';
-    link.style.cssText = 'display:block;padding:18px;color:#ffd9e4;font:13px Georgia,serif;text-decoration:underline';
-    host.appendChild(link);
-    host.classList.add('active');
-  }
+  const mount = document.createElement('div');
+  mount.setAttribute('aria-hidden', 'true');
+  mount.style.cssText = 'position:fixed;left:-20px;top:-20px;width:2px;height:2px;opacity:0;pointer-events:none';
+  document.body.appendChild(mount);
 
-  async function play() {
-    host.classList.add('active');
-    if (player) {
-      player.playVideo();
-      return;
-    }
+  async function start() {
     try {
       loading = loading || loadYouTubeAPI();
       const YT = await loading;
-      const mount = document.createElement('div');
-      host.innerHTML = '';
-      host.appendChild(mount);
       player = new YT.Player(mount, {
         videoId: VIDEO_ID,
-        playerVars: { playsinline: 1, rel: 0, modestbranding: 1 },
+        playerVars: {
+          autoplay: 1,
+          mute: 1,
+          loop: 1,
+          playlist: VIDEO_ID,
+          controls: 0,
+          disablekb: 1,
+          playsinline: 1,
+          modestbranding: 1,
+          rel: 0,
+        },
         events: {
-          onReady: () => player.playVideo(),
-          onError: () => fallback(),
+          onReady: (event) => {
+            event.target.mute();
+            event.target.setVolume(70);
+            event.target.playVideo();
+            if (wantsSound) enableSound();
+          },
+          onStateChange: (event) => {
+            if (event.data === YT.PlayerState.ENDED) event.target.playVideo();
+          },
+          onError: () => { failed = true; },
         },
       });
     } catch (error) {
-      fallback();
+      failed = true;
     }
   }
 
-  function pause() {
-    if (player && typeof player.pauseVideo === 'function') player.pauseVideo();
+  function enableSound() {
+    wantsSound = true;
+    if (!player) return false;
+    try {
+      player.unMute();
+      player.setVolume(70);
+      if (player.getPlayerState && player.getPlayerState() !== 1) player.playVideo();
+      soundOn = true;
+      return true;
+    } catch (error) {
+      return false;
+    }
   }
 
-  return { play, pause };
+  function toggleSound() {
+    if (!player) return enableSound();
+    try {
+      if (soundOn) {
+        player.mute();
+        soundOn = false;
+      } else {
+        player.unMute();
+        player.setVolume(70);
+        player.playVideo();
+        soundOn = true;
+      }
+      return soundOn;
+    } catch (error) {
+      return soundOn;
+    }
+  }
+
+  start();
+
+  return {
+    enableSound,
+    toggleSound,
+    isOn: () => soundOn,
+    hasFailed: () => failed,
+    fallbackUrl: VIDEO_URL,
+  };
 }

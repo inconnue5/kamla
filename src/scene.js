@@ -4,15 +4,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import gsap from 'gsap';
 
-const FLOWER_POSITIONS = [
-  [-2.6, -1.5, 0],
-  [-1.35, -0.75, 0.6],
-  [0, -1.7, 1],
-  [1.35, -0.75, 0.6],
-  [2.6, -1.5, 0],
-];
-
-const PETAL_COLORS = [0xff7fa4, 0xffa8c0, 0xfff0f2, 0xf4749c, 0xffc0cf];
+const FLOWER_COUNT = 11;
+const PETAL_COLORS = [0xf4749c, 0xffb3c6, 0xffe3e8, 0xdb4d77, 0xff9db4, 0xf7c8d4];
 
 function glowTexture() {
   const c = document.createElement('canvas');
@@ -20,67 +13,132 @@ function glowTexture() {
   const ctx = c.getContext('2d');
   const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
   g.addColorStop(0, 'rgba(255,240,245,0.95)');
-  g.addColorStop(0.25, 'rgba(255,180,205,0.35)');
+  g.addColorStop(0.25, 'rgba(255,180,205,0.32)');
   g.addColorStop(1, 'rgba(255,120,160,0)');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 128, 128);
   return new THREE.CanvasTexture(c);
 }
 
-function makeFlower(index) {
-  const group = new THREE.Group();
-  group.userData.index = index;
-  const color = PETAL_COLORS[index];
+function petalGeometry() {
+  const shape = new THREE.Shape();
+  shape.moveTo(0, 0);
+  shape.bezierCurveTo(.16, .06, .33, .24, .30, .54);
+  shape.bezierCurveTo(.27, .76, .11, .90, 0, .96);
+  shape.bezierCurveTo(-.11, .90, -.27, .76, -.30, .54);
+  shape.bezierCurveTo(-.33, .24, -.16, .06, 0, 0);
 
-  const stemMat = new THREE.MeshStandardMaterial({ color: 0x2f7a55, roughness: .75, metalness: 0 });
-  const stem = new THREE.Mesh(new THREE.CylinderGeometry(.022, .035, 1.5, 8), stemMat);
-  stem.position.y = -.75;
+  const geometry = new THREE.ShapeGeometry(shape, 18);
+  const position = geometry.attributes.position;
+  const colors = [];
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i);
+    const y = position.getY(i);
+    const t = THREE.MathUtils.clamp(y / .96, 0, 1);
+    position.setZ(i, -.20 * t * t + .06 * Math.abs(x));
+    const shade = .68 + .32 * t;
+    colors.push(shade, shade * .96, shade * .98);
+  }
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+function leafGeometry() {
+  const shape = new THREE.Shape();
+  shape.moveTo(0, 0);
+  shape.bezierCurveTo(.12, .10, .20, .30, 0, .52);
+  shape.bezierCurveTo(-.20, .30, -.12, .10, 0, 0);
+  return new THREE.ShapeGeometry(shape, 12);
+}
+
+function makeFlower(index, shared) {
+  const group = new THREE.Group();
+  const color = PETAL_COLORS[index % PETAL_COLORS.length];
+
+  const stemPoints = [
+    new THREE.Vector3(0, -1.9, 0),
+    new THREE.Vector3(.05, -1.2, .04),
+    new THREE.Vector3(-.04, -.55, -.03),
+    new THREE.Vector3(0, 0, 0),
+  ];
+  const curve = new THREE.CatmullRomCurve3(stemPoints);
+  const stem = new THREE.Mesh(
+    new THREE.TubeGeometry(curve, 24, .022, 7, false),
+    new THREE.MeshStandardMaterial({ color: 0x3e7f5a, roughness: .82 }),
+  );
   group.add(stem);
 
-  const leafMat = new THREE.MeshStandardMaterial({ color: 0x3f9a68, roughness: .8, side: THREE.DoubleSide });
   [-1, 1].forEach((side) => {
-    const leaf = new THREE.Mesh(new THREE.SphereGeometry(.26, 10, 8), leafMat);
-    leaf.scale.set(1, .22, .45);
-    leaf.position.set(side * .22, -.62, 0);
-    leaf.rotation.z = side * -.45;
+    const leaf = new THREE.Mesh(shared.leaf, new THREE.MeshStandardMaterial({
+      color: side > 0 ? 0x468f63 : 0x397a54,
+      roughness: .85,
+      side: THREE.DoubleSide,
+    }));
+    leaf.scale.setScalar(side > 0 ? 1 : .82);
+    leaf.position.set(side * .03, side > 0 ? -1.15 : -1.42, .02);
+    leaf.rotation.set(.3, side > 0 ? -.5 : .5, side > 0 ? -.95 : .95);
     group.add(leaf);
   });
 
-  const petalMat = new THREE.MeshStandardMaterial({
-    color, emissive: color, emissiveIntensity: .08, roughness: .45, metalness: .05,
+  const petalMaterial = new THREE.MeshStandardMaterial({
+    color,
+    vertexColors: true,
+    side: THREE.DoubleSide,
+    roughness: .62,
+    metalness: 0,
+    emissive: new THREE.Color(color),
+    emissiveIntensity: .05,
   });
-  const petalGeo = new THREE.SphereGeometry(1, 12, 10);
-  const petals = [];
-  for (let i = 0; i < 8; i++) {
-    const angle = (i / 8) * Math.PI * 2;
-    const petal = new THREE.Mesh(petalGeo, petalMat);
-    petal.position.set(Math.cos(angle) * .42, Math.sin(angle) * .42, 0);
-    petal.scale.set(.42, .26, .1);
-    petal.rotation.z = angle;
+
+  const outerCount = 7;
+  for (let i = 0; i < outerCount; i++) {
+    const petal = new THREE.Mesh(shared.petal, petalMaterial);
+    petal.rotation.z = (i / outerCount) * Math.PI * 2 + index * .13;
+    petal.scale.setScalar(.62);
+    petal.position.z = -.06;
     group.add(petal);
-    petals.push(petal);
+  }
+  const innerCount = 5;
+  for (let i = 0; i < innerCount; i++) {
+    const petal = new THREE.Mesh(shared.petal, petalMaterial);
+    petal.rotation.z = (i / innerCount) * Math.PI * 2 + .42 + index * .13;
+    petal.scale.setScalar(.42);
+    petal.position.z = .09;
+    group.add(petal);
   }
 
-  const centerMat = new THREE.MeshStandardMaterial({
-    color: 0xffd47c, emissive: 0xffb347, emissiveIntensity: .25, roughness: .4,
-  });
-  const center = new THREE.Mesh(new THREE.SphereGeometry(.27, 16, 16), centerMat);
-  center.position.z = .08;
+  const center = new THREE.Mesh(
+    new THREE.SphereGeometry(.12, 18, 14),
+    new THREE.MeshStandardMaterial({ color: 0xffcf72, emissive: 0xd98b2b, emissiveIntensity: .35, roughness: .45 }),
+  );
+  center.position.z = .13;
   group.add(center);
 
-  group.scale.setScalar(.6);
-  return { group, petalMat, centerMat, petals };
+  const stamenGeo = new THREE.CylinderGeometry(.004, .004, .17, 5);
+  const stamenTipGeo = new THREE.SphereGeometry(.018, 7, 6);
+  const stamenMat = new THREE.MeshStandardMaterial({ color: 0xffd98a, emissive: 0xc98a3c, emissiveIntensity: .3 });
+  for (let i = 0; i < 12; i++) {
+    const angle = (i / 12) * Math.PI * 2;
+    const stamen = new THREE.Group();
+    const rod = new THREE.Mesh(stamenGeo, stamenMat);
+    rod.position.y = .085;
+    const tip = new THREE.Mesh(stamenTipGeo, stamenMat);
+    tip.position.y = .18;
+    stamen.add(rod, tip);
+    stamen.rotation.z = Math.cos(angle) * .55;
+    stamen.rotation.x = Math.sin(angle) * .55;
+    stamen.position.z = .13;
+    group.add(stamen);
+  }
+
+  return { group, phase: index * .83 };
 }
 
 export function createScene(canvas, { reducedMotion = false } = {}) {
   let renderer;
   try {
-    renderer = new THREE.WebGLRenderer({
-      canvas,
-      alpha: true,
-      antialias: true,
-      powerPreference: 'high-performance',
-    });
+    renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'high-performance' });
   } catch (error) {
     return null;
   }
@@ -88,40 +146,40 @@ export function createScene(canvas, { reducedMotion = false } = {}) {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setSize(window.innerWidth, window.innerHeight, false);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.15;
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, .1, 120);
+  const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, .1, 140);
   const cameraState = { x: 0, y: 0, z: 10 };
 
-  scene.add(new THREE.AmbientLight(0xffe4ec, 1.1));
-  const key = new THREE.PointLight(0xffd9b0, 55, 40);
-  key.position.set(2, 4, 6);
+  scene.add(new THREE.AmbientLight(0xffe6ee, 1.4));
+  const key = new THREE.PointLight(0xffd6ae, 65, 45);
+  key.position.set(3, 5, 7);
   scene.add(key);
-  const rim = new THREE.DirectionalLight(0xff9fc0, 1.2);
-  rim.position.set(-4, 2, -3);
+  const rim = new THREE.DirectionalLight(0xff9fc0, 1.5);
+  rim.position.set(-5, 2, -4);
   scene.add(rim);
 
-  // Moon and its soft halo
   const moon = new THREE.Mesh(
-    new THREE.SphereGeometry(.9, 48, 48),
+    new THREE.SphereGeometry(.88, 48, 48),
     new THREE.MeshBasicMaterial({ color: 0xffeef3 }),
   );
-  moon.position.set(3.4, 4.2, -7);
+  moon.position.set(3.9, 5.2, -7);
   scene.add(moon);
 
   const halo = new THREE.Sprite(new THREE.SpriteMaterial({
     map: glowTexture(), color: 0xffc4d8, transparent: true,
-    blending: THREE.AdditiveBlending, depthWrite: false, opacity: .8,
+    blending: THREE.AdditiveBlending, depthWrite: false, opacity: .72,
   }));
   halo.scale.set(6, 6, 1);
   halo.position.copy(moon.position);
   scene.add(halo);
 
-  // Starfield
-  const starCount = 900;
+  const starCount = 1000;
   const starPositions = new Float32Array(starCount * 3);
   for (let i = 0; i < starCount; i++) {
-    const r = 18 + Math.random() * 30;
+    const r = 20 + Math.random() * 34;
     const theta = Math.random() * Math.PI * 2;
     const phi = Math.acos(2 * Math.random() - 1);
     starPositions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
@@ -131,40 +189,44 @@ export function createScene(canvas, { reducedMotion = false } = {}) {
   const starGeo = new THREE.BufferGeometry();
   starGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
   const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({
-    color: 0xffe9f0, size: .13, transparent: true, opacity: .85,
-    sizeAttenuation: true, depthWrite: false,
+    color: 0xffe9f0, size: .14, transparent: true, opacity: .8, depthWrite: false,
   }));
   scene.add(stars);
 
-  // Floating golden dust
-  const dustCount = 260;
+  const dustCount = 300;
   const dustPositions = new Float32Array(dustCount * 3);
   const dustSpeed = new Float32Array(dustCount);
   for (let i = 0; i < dustCount; i++) {
-    dustPositions[i * 3] = (Math.random() - .5) * 16;
-    dustPositions[i * 3 + 1] = (Math.random() - .5) * 12;
-    dustPositions[i * 3 + 2] = (Math.random() - .5) * 8;
-    dustSpeed[i] = .15 + Math.random() * .5;
+    dustPositions[i * 3] = (Math.random() - .5) * 18;
+    dustPositions[i * 3 + 1] = (Math.random() - .5) * 13;
+    dustPositions[i * 3 + 2] = (Math.random() - .5) * 9;
+    dustSpeed[i] = .12 + Math.random() * .45;
   }
   const dustGeo = new THREE.BufferGeometry();
   dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPositions, 3));
   const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({
-    color: 0xffd9a8, size: .07, transparent: true, opacity: .7,
+    color: 0xffd9a8, size: .075, transparent: true, opacity: .65,
     blending: THREE.AdditiveBlending, depthWrite: false,
   }));
   scene.add(dust);
 
-  // Flowers
+  const shared = { petal: petalGeometry(), leaf: leafGeometry() };
   const flowerGroup = new THREE.Group();
-  const flowers = FLOWER_POSITIONS.map((pos, i) => {
-    const flower = makeFlower(i);
-    flower.group.position.set(...pos);
+  const flowers = [];
+  for (let i = 0; i < FLOWER_COUNT; i++) {
+    const flower = makeFlower(i, shared);
+    const t = i / (FLOWER_COUNT - 1);
+    flower.group.position.set(
+      (t - .5) * 8.4,
+      -2.15 + Math.sin(t * Math.PI) * .42 + (i % 3) * .07,
+      Math.sin(t * Math.PI) * 1.3 - .4,
+    );
+    flower.group.scale.setScalar(.78 + Math.sin(t * Math.PI) * .2);
     flowerGroup.add(flower.group);
-    return flower;
-  });
+    flowers.push(flower);
+  }
   scene.add(flowerGroup);
 
-  // Post-processing
   let composer = null;
   let bloomPass = null;
   try {
@@ -172,17 +234,13 @@ export function createScene(canvas, { reducedMotion = false } = {}) {
     composer.addPass(new RenderPass(scene, camera));
     bloomPass = new UnrealBloomPass(
       new THREE.Vector2(window.innerWidth, window.innerHeight),
-      reducedMotion ? .18 : .55,
-      .5,
-      .65,
+      reducedMotion ? .16 : .5, .5, .68,
     );
     composer.addPass(bloomPass);
   } catch (error) {
     composer = null;
   }
 
-  const raycaster = new THREE.Raycaster();
-  const pointer = new THREE.Vector2();
   const clock = new THREE.Clock();
   let frame = 0;
   let running = true;
@@ -195,23 +253,21 @@ export function createScene(canvas, { reducedMotion = false } = {}) {
 
     if (!reducedMotion) {
       stars.rotation.y += delta * .012;
-      stars.rotation.x += delta * .004;
-      flowerGroup.rotation.y = Math.sin(t * .18) * .12;
-      halo.material.opacity = .72 + Math.sin(t * .8) * .1;
+      stars.rotation.x += delta * .003;
+      halo.material.opacity = .66 + Math.sin(t * .7) * .08;
+      flowers.forEach((f) => {
+        f.group.rotation.z = Math.sin(t * .65 + f.phase) * .045;
+        f.group.rotation.x = Math.cos(t * .5 + f.phase) * .025;
+      });
       for (let i = 0; i < dustCount; i++) {
         dustPositions[i * 3 + 1] += dustSpeed[i] * delta;
-        if (dustPositions[i * 3 + 1] > 6) dustPositions[i * 3 + 1] = -6;
+        if (dustPositions[i * 3 + 1] > 6.5) dustPositions[i * 3 + 1] = -6.5;
       }
       dustGeo.attributes.position.needsUpdate = true;
     }
 
-    camera.position.set(
-      cameraState.x + (reducedMotion ? 0 : Math.sin(t * .22) * .08),
-      cameraState.y + (reducedMotion ? 0 : Math.cos(t * .28) * .05),
-      cameraState.z,
-    );
+    camera.position.set(cameraState.x, cameraState.y, cameraState.z);
     camera.lookAt(0, 0, 0);
-
     if (composer) composer.render();
     else renderer.render(scene, camera);
   }
@@ -228,67 +284,22 @@ export function createScene(canvas, { reducedMotion = false } = {}) {
   window.addEventListener('resize', onResize);
 
   function setScreen(id) {
+    const showFlowers = id === 'garden' || id === 'final';
+    flowerGroup.visible = showFlowers;
+    flowerGroup.position.y = id === 'final' ? -1.05 : 0;
     const states = {
-      intro: { x: 0, y: 0, z: 10, flowerScale: .6, halo: .8, flowers: false },
-      universe: { x: 0, y: .4, z: 13, flowerScale: .45, halo: 1, flowers: false },
-      garden: { x: 0, y: -.2, z: 9, flowerScale: 1, halo: .7, flowers: true },
-      music: { x: 0, y: .2, z: 12, flowerScale: .6, halo: .8, flowers: false },
-      reasons: { x: 0, y: 0, z: 11, flowerScale: .6, halo: .75, flowers: false },
-      letter: { x: 0, y: 0, z: 12, flowerScale: .4, halo: .7, flowers: false },
-      final: { x: 0, y: 0, z: 10, flowerScale: 1, halo: 1, flowers: false },
+      intro: { y: 0, z: 10 },
+      universe: { y: .4, z: 13 },
+      memories: { y: 0, z: 11.5 },
+      garden: { y: -.1, z: 10.5 },
+      letter: { y: 0, z: 12 },
+      final: { y: 0, z: 10 },
     };
     const s = states[id] || states.intro;
-    flowerGroup.visible = s.flowers !== false;
-    gsap.to(cameraState, { x: s.x, y: s.y, z: s.z, duration: reducedMotion ? 0 : 1.6, ease: 'power2.inOut' });
-    gsap.to(halo.material, { opacity: s.halo, duration: reducedMotion ? 0 : 1.2 });
-    flowers.forEach((f) => {
-      if (!f.bloomed) gsap.to(f.group.scale, { x: s.flowerScale, y: s.flowerScale, z: s.flowerScale, duration: reducedMotion ? 0 : 1, ease: 'power2.out' });
-    });
+    gsap.to(cameraState, { y: s.y, z: s.z, duration: reducedMotion ? 0 : 1.6, ease: 'power2.inOut' });
     if (id === 'final' && bloomPass) {
-      gsap.fromTo(bloomPass, { strength: .85 }, { strength: 1.45, duration: 1.4, yoyo: true, repeat: 1 });
+      gsap.fromTo(bloomPass, { strength: .5 }, { strength: 1.1, duration: 1.5, yoyo: true, repeat: 1 });
     }
-  }
-
-  function bloomFlower(index) {
-    const f = flowers[index];
-    if (!f || f.bloomed) return false;
-    f.bloomed = true;
-    const duration = reducedMotion ? 0 : .85;
-    gsap.timeline()
-      .to(f.group.scale, { x: 1.15, y: 1.15, z: 1.15, duration: duration * .55, ease: 'back.out(2)' })
-      .to(f.group.scale, { x: 1, y: 1, z: 1, duration: duration * .45, ease: 'power2.out' });
-    gsap.to(f.petalMat, { emissiveIntensity: .65, duration });
-    gsap.to(f.centerMat, { emissiveIntensity: .9, duration });
-    f.petals.forEach((petal, i) => {
-      gsap.fromTo(petal.scale,
-        { x: .3, y: .18 },
-        { x: .42, y: .26, duration, delay: i * .015, ease: 'back.out(2)' });
-    });
-    gsap.fromTo(f.group.position, { y: f.group.position.y - .12 }, { y: f.group.position.y, duration, ease: 'elastic.out(1,.4)' });
-    return true;
-  }
-
-  function pickFlower(clientX, clientY) {
-    const rect = canvas.getBoundingClientRect();
-    pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
-    pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
-    raycaster.setFromCamera(pointer, camera);
-    const hits = raycaster.intersectObjects(flowerGroup.children, true);
-    for (const hit of hits) {
-      let node = hit.object;
-      while (node && node.userData.index === undefined) node = node.parent;
-      if (node) return node.userData.index;
-    }
-    return -1;
-  }
-
-  function resetFlowers() {
-    flowers.forEach((f) => {
-      f.bloomed = false;
-      gsap.to(f.group.scale, { x: .6, y: .6, z: .6, duration: reducedMotion ? 0 : .5 });
-      gsap.to(f.petalMat, { emissiveIntensity: .08, duration: .4 });
-      gsap.to(f.centerMat, { emissiveIntensity: .25, duration: .4 });
-    });
   }
 
   function dispose() {
@@ -306,5 +317,5 @@ export function createScene(canvas, { reducedMotion = false } = {}) {
     renderer.dispose();
   }
 
-  return { setScreen, bloomFlower, pickFlower, resetFlowers, resize: onResize, dispose };
+  return { setScreen, resize: onResize, dispose };
 }

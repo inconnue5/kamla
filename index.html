@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#1a0d14">
-  <meta name="description" content="A little 3D world made for Kamla, from Amine.">
+  <meta name="description" content="A little world of memories made for Kamla, from Amine.">
   <title>Kamla — From Amine ❤️</title>
   <link rel="stylesheet" href="/src/style.css">
 </head>
@@ -13,12 +13,17 @@
   <div id="webglFallback" aria-hidden="true"></div>
   <div id="petals" aria-hidden="true"></div>
 
+  <button id="soundToggle" class="sound-toggle" aria-label="Turn on the music">
+    <span class="sound-icon" aria-hidden="true">♪</span>
+    <span class="sound-label" id="soundLabel">tap for sound</span>
+  </button>
+
   <main id="app">
     <section class="screen active" id="intro" aria-labelledby="intro-title">
       <div class="intro-content">
         <span class="eyebrow">A little world made for you</span>
         <h1 id="intro-title">Kamla<span class="heart">♥</span></h1>
-        <p class="soft-line">maybe this can make your day</p>
+        <p class="soft-line">Maybe this can brighten your day—but honestly, you're the one who brightens mine.</p>
         <button class="glow-btn" data-next="universe">Open my heart <span aria-hidden="true">✨</span></button>
         <span class="scroll-cue" aria-hidden="true">a small surprise, made with love</span>
       </div>
@@ -27,72 +32,75 @@
     <section class="screen" id="universe" aria-labelledby="universe-title">
       <div class="glass intro-content">
         <span class="eyebrow">For you, always</span>
-        <h2 id="universe-title">A whole universe for you</h2>
-        <p>I would give you every star, if I could.</p>
-        <button class="glow-btn" data-next="garden">Walk with me <span aria-hidden="true">→</span></button>
+        <h2 id="universe-title">If I could give you the stars…</h2>
+        <p>I'd give you every one — and still feel I owe you the sky.</p>
+        <button class="glow-btn" data-next="memories">These are my favourite moments <span aria-hidden="true">→</span></button>
       </div>
+    </section>
+
+    <section class="screen" id="memories" aria-labelledby="memories-title">
+      <div class="memories-copy">
+        <span class="eyebrow">A little album of you</span>
+        <h2 id="memories-title">The way I remember you</h2>
+      </div>
+
+      <div class="slideshow" id="slideshow" aria-roledescription="carousel" aria-label="Photos of Kamla">
+        <button class="slide-arrow prev" id="slidePrev" aria-label="Previous photo">‹</button>
+
+        <div class="slide-stage">
+          <figure class="slide active" data-slide="0">
+            <div class="photo-frame"><img src="/photos/01-mirror-leather.jpeg" alt="Kamla taking a mirror selfie in a leather jacket"></div>
+            <figcaption>The world went quiet, and all I could see was you.</figcaption>
+          </figure>
+          <figure class="slide" data-slide="1">
+            <div class="photo-frame"><img src="/photos/02-her-eyes.jpeg" alt="A close-up of Kamla's eyes and smile"></div>
+            <figcaption>There is a whole universe in the way you look at me.</figcaption>
+          </figure>
+          <figure class="slide" data-slide="2">
+            <div class="photo-frame"><img src="/photos/03-soft-morning.jpeg" alt="Kamla taking a mirror selfie in soft morning light"></div>
+            <figcaption>Even an ordinary morning becomes a memory when it's yours.</figcaption>
+          </figure>
+          <figure class="slide" data-slide="3">
+            <div class="photo-frame"><img src="/photos/04-golden-beanie.jpeg" alt="Kamla in a cosy beanie, smiling playfully"></div>
+            <figcaption>Your little silliness is my favourite kind of poetry.</figcaption>
+          </figure>
+          <figure class="slide" data-slide="4">
+            <div class="photo-frame"><img src="/photos/05-streetlight-beanie.jpeg" alt="Kamla in a beanie under warm streetlights"></div>
+            <figcaption>Under streetlights and winter air, I still only thought of you.</figcaption>
+          </figure>
+        </div>
+
+        <button class="slide-arrow next" id="slideNext" aria-label="Next photo">›</button>
+      </div>
+
+      <div class="slide-dots" id="slideDots" aria-label="Choose a photo"></div>
+      <div class="slide-progress"><span id="slideProgress"></span></div>
+      <button class="glow-btn" data-next="garden">A garden for you <span aria-hidden="true">→</span></button>
     </section>
 
     <section class="screen" id="garden" aria-labelledby="garden-title">
       <div class="garden-copy">
         <span class="eyebrow">Just for you</span>
-        <h2 id="garden-title">Touch the flowers <span aria-hidden="true">🌷</span></h2>
-        <p>Each one carries a little piece of my heart.</p>
+        <h2 id="garden-title">I planted these for you</h2>
+        <p>No need to pick them — they bloom just by being near you.</p>
       </div>
-      <div class="garden-controls">
-        <div class="counter" id="counter" role="status" aria-live="polite">0 / 5 flowers awakened</div>
-        <button class="glow-btn hidden" id="bouquetBtn" data-next="music">I have something to tell you <span aria-hidden="true">💌</span></button>
-        <div class="sr-only" id="flowerKeys" aria-label="Flowers to awaken">
-          <button class="sr-only-focusable flower-key" data-flower="0">Awaken flower 1</button>
-          <button class="sr-only-focusable flower-key" data-flower="1">Awaken flower 2</button>
-          <button class="sr-only-focusable flower-key" data-flower="2">Awaken flower 3</button>
-          <button class="sr-only-focusable flower-key" data-flower="3">Awaken flower 4</button>
-          <button class="sr-only-focusable flower-key" data-flower="4">Awaken flower 5</button>
-        </div>
-      </div>
-    </section>
-
-    <section class="screen" id="music" aria-labelledby="music-title">
-      <div class="glass music-card">
-        <span class="eyebrow">Our song</span>
-        <h2 id="music-title">All of Me</h2>
-        <p class="artist">John Legend</p>
-        <img class="song-art" src="https://i.ytimg.com/vi/450p7goxZqg/hqdefault.jpg" alt="All of Me by John Legend — official video thumbnail" loading="lazy">
-        <p class="music-note">Because this is how I feel about you.</p>
-        <button class="glow-btn" id="playSong">Play our song <span aria-hidden="true">♪</span></button>
-        <div id="songPlayer" class="song-player" aria-label="YouTube video player"></div>
-        <button class="text-btn" data-next="reasons">Continue <span aria-hidden="true">→</span></button>
-      </div>
-    </section>
-
-    <section class="screen" id="reasons" aria-labelledby="reasons-title">
-      <div class="reasons-copy">
-        <span class="eyebrow">A few reasons</span>
-        <h2 id="reasons-title">Why I adore you</h2>
-        <p>Tap each one.</p>
-      </div>
-      <div class="reason-grid" id="reasonGrid">
-        <button class="reason" data-reason="0"><span class="reason-front">Your smile</span><span class="reason-back">It turns an ordinary day into something worth remembering.</span></button>
-        <button class="reason" data-reason="1"><span class="reason-front">Your heart</span><span class="reason-back">You love in a way that makes people feel safe.</span></button>
-        <button class="reason" data-reason="2"><span class="reason-front">Your laugh</span><span class="reason-back">I could listen to it forever and never get tired.</span></button>
-        <button class="reason" data-reason="3"><span class="reason-front">Your strength</span><span class="reason-back">You make the hard things look graceful.</span></button>
-        <button class="reason" data-reason="4"><span class="reason-front">Just you</span><span class="reason-back">The simple truth: my favorite place is beside you.</span></button>
-      </div>
-      <button class="glow-btn" data-next="letter">Read my letter <span aria-hidden="true">💌</span></button>
+      <button class="glow-btn" data-next="letter">A letter, for you <span aria-hidden="true">💌</span></button>
     </section>
 
     <section class="screen" id="letter" aria-labelledby="letter-title">
-      <article class="letter-card">
-        <div class="seal" aria-hidden="true">♥</div>
-        <span class="eyebrow">A letter from Amine</span>
-        <h2 id="letter-title">My Kamla,</h2>
-        <p>I could write a thousand words about you and still feel like I haven’t said enough.</p>
-        <p>You are one of those beautiful people who make ordinary moments feel special. And if life ever becomes difficult, I want you to remember one thing:</p>
-        <p class="promise"><strong>I will always be there for you.</strong></p>
-        <p>Not only when everything is perfect. I want to be there for the laughter, the silence, the crazy moments, the difficult days, and all the little memories we have yet to create.</p>
-        <p>If I could give you the whole world, I would. Since I can’t, I made you this tiny one instead — filled with flowers, love, and a promise from me.</p>
-        <p class="signature">Forever yours,<br><b>Amine ❤️</b></p>
-      </article>
+      <div class="letter-wrap" id="letterWrap">
+        <article class="letter-card">
+          <div class="seal" aria-hidden="true">♥</div>
+          <span class="eyebrow">A letter from Amine</span>
+          <h2 id="letter-title">My Kamla,</h2>
+          <p class="letter-line">I could write a thousand words about you and still feel like I haven't said enough.</p>
+          <p class="letter-line">You are one of those beautiful people who make ordinary moments feel special. And if life ever becomes difficult, I want you to remember one thing:</p>
+          <p class="letter-line promise"><strong>I will always be there for you.</strong></p>
+          <p class="letter-line">Not only when everything is perfect. I want to be there for the laughter, the silence, the crazy moments, the difficult days, and all the little memories we have yet to create.</p>
+          <p class="letter-line">If I could give you the whole world, I would. Since I can't, I made you this tiny one instead — filled with flowers, love, and a promise from me.</p>
+          <p class="letter-line signature">Forever yours,<br><b>Amine ❤️</b></p>
+        </article>
+      </div>
       <button class="glow-btn" data-next="final">One last surprise…</button>
     </section>
 
@@ -101,8 +109,8 @@
         <span class="eyebrow">Kamla + Amine</span>
         <h2 id="final-title">My favorite place is beside you.</h2>
         <p class="forever" aria-hidden="true">∞</p>
-        <p class="closing">Whatever tomorrow brings,<br>I’ll keep choosing you.</p>
-        <p class="soft-line">maybe this can make your day</p>
+        <p class="closing">Whatever tomorrow brings,<br>I'll keep choosing you.</p>
+        <p class="soft-line">Maybe this can brighten your day—but honestly, you're the one who brightens mine.</p>
         <div class="mini">Made with love by Amine</div>
         <button class="text-btn" id="replay">↻ Start again</button>
       </div>
