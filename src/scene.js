@@ -106,7 +106,7 @@ export function createScene(canvas, { reducedMotion = false } = {}) {
     new THREE.SphereGeometry(.9, 48, 48),
     new THREE.MeshBasicMaterial({ color: 0xffeef3 }),
   );
-  moon.position.set(0, 5.8, -7);
+  moon.position.set(3.4, 4.2, -7);
   scene.add(moon);
 
   const halo = new THREE.Sprite(new THREE.SpriteMaterial({
