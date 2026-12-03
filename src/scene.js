@@ -607,7 +607,7 @@ export function createScene(canvas, { reducedMotion = false } = {}) {
 
   function layoutRoses(aspect) {
     const portrait = aspect < 0.85;
-    layout.span = portrait ? 4.4 : 8.6;
+    layout.span = portrait ? 3.6 : 8.6;
     layout.baseY = portrait ? -1.95 : -2.1;
     layout.zScale = portrait ? 0.9 : 1.5;
 
@@ -753,6 +753,8 @@ export function createScene(canvas, { reducedMotion = false } = {}) {
     const h = window.innerHeight;
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
+    // A narrow window means a phone: adopt the lighter tier instead of waiting.
+    if (tier === 0 && (window.matchMedia('(pointer: coarse)').matches || w < 820)) tier = 1;
     applyQuality();
     layoutRoses(w / h);
     cameraState.baseZ = w / h < 0.85 ? 11.4 : 10.5;
@@ -933,6 +935,14 @@ export function createScene(canvas, { reducedMotion = false } = {}) {
       },
       get tier() {
         return tier;
+      },
+      get roses() {
+        return roses.map((rose) => ({
+          x: rose.position.x,
+          y: rose.position.y + groupOffsetY,
+          z: rose.position.z,
+          visible: rose.visible,
+        }));
       },
     };
   }
