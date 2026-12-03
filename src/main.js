@@ -132,8 +132,29 @@ function showPhoto(index) {
   photoCards.forEach((card, i) => card.classList.toggle('active', i === photoIndex));
   dots.forEach((dot, i) => dot.classList.toggle('active', i === photoIndex));
   const caption = photoCards[photoIndex].querySelector('figcaption');
-  if (!reducedMotion) gsap.fromTo(caption, { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: .7 });
+  if (!reducedMotion)
+    gsap.fromTo(caption, { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: .7 });
+  if (current === 'gallery') restartPhotoTimer();
 }
+
+/* Each photograph stays for five seconds, then the album turns by itself. */
+const PHOTO_INTERVAL_MS = 5000;
+let photoTimer = null;
+function stopPhotoTimer() {
+  if (photoTimer) {
+    clearInterval(photoTimer);
+    photoTimer = null;
+  }
+}
+function restartPhotoTimer() {
+  stopPhotoTimer();
+  if (current !== 'gallery') return;
+  photoTimer = setInterval(() => {
+    if (current !== 'gallery' || !lightbox.hidden) return;
+    showPhoto(photoIndex + 1);
+  }, PHOTO_INTERVAL_MS);
+}
+
 document.getElementById('photoPrev').addEventListener('click', () => showPhoto(photoIndex - 1));
 document.getElementById('photoNext').addEventListener('click', () => showPhoto(photoIndex + 1));
 
@@ -148,13 +169,17 @@ document.querySelectorAll('[data-expand]').forEach((button) => {
   button.addEventListener('click', () => openLightbox(Number(button.dataset.expand)));
 });
 function openLightbox(index) {
+  stopPhotoTimer();
   const card = photoCards[index];
   document.getElementById('lightboxImg').src = card.querySelector('img').src;
   document.getElementById('lightboxCaption').textContent = GALLERY_CAPTIONS[index];
   lightbox.hidden = false;
   document.getElementById('lightboxClose').focus();
 }
-function closeLightbox() { lightbox.hidden = true; }
+function closeLightbox() {
+  lightbox.hidden = true;
+  if (current === 'gallery') restartPhotoTimer();
+}
 document.getElementById('lightboxClose').addEventListener('click', closeLightbox);
 lightbox.addEventListener('click', (event) => { if (event.target === lightbox) closeLightbox(); });
 document.addEventListener('keydown', (event) => {
@@ -219,6 +244,9 @@ function go(id) {
       { opacity: 0, y: 18 },
       { opacity: 1, y: 0, duration: .9, stagger: .08, ease: 'power2.out', delay: .15, overwrite: true });
   }
+  if (id === 'gallery') restartPhotoTimer();
+  else stopPhotoTimer();
+
   if (id === 'finale') {
     shower(34);
     document.querySelectorAll('.final-content > *').forEach((node, i) => {
@@ -232,6 +260,7 @@ document.querySelectorAll('[data-next]').forEach((button) => {
 });
 
 document.getElementById('replay').addEventListener('click', () => {
+  stopPhotoTimer();
   petals.innerHTML = '';
   photoIndex = 0; showPhoto(0);
   letterOpened = false;
@@ -245,6 +274,11 @@ document.getElementById('replay').addEventListener('click', () => {
   scene?.reset();
   go('intro');
   introReveal();
+});
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) stopPhotoTimer();
+  else if (current === 'gallery' && lightbox.hidden) restartPhotoTimer();
 });
 
 screens.forEach((screen) => screen.setAttribute('aria-hidden', screen.id === current ? 'false' : 'true'));
