@@ -167,23 +167,27 @@ function skyTexture() {
 }
 
 function moonTexture() {
+  const S = 512;
   const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 256;
+  c.width = c.height = S;
   const ctx = c.getContext('2d');
+  ctx.beginPath();
+  ctx.arc(S / 2, S / 2, S / 2 - 3, 0, Math.PI * 2);
+  ctx.clip();
   ctx.fillStyle = '#fff1e2';
-  ctx.fillRect(0, 0, 512, 256);
-  const rand = makeRng(SEED);
-  for (let i = 0; i < 70; i++) {
-    const x = rand() * 512;
-    const y = 30 + rand() * 196;
-    const r = 6 + rand() * 30;
-    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-    g.addColorStop(0, 'rgba(190,140,150,0.34)');
-    g.addColorStop(1, 'rgba(190,140,150,0)');
+  ctx.fillRect(0, 0, S, S);
+  const blot = (x, y, r, inner, outer, start = 0) => {
+    const g = ctx.createRadialGradient(x, y, start, x, y, r);
+    g.addColorStop(0, inner);
+    g.addColorStop(1, outer);
     ctx.fillStyle = g;
-    ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    ctx.fillRect(0, 0, S, S);
+  };
+  const rand = makeRng(SEED);
+  for (let i = 0; i < 34; i++) {
+    blot(rand() * S, rand() * S, 16 + rand() * 62, 'rgba(190,140,150,0.3)', 'rgba(190,140,150,0)');
   }
+  blot(S / 2, S / 2, S / 2, 'rgba(150,90,120,0)', 'rgba(150,90,120,0.3)', S * 0.3);
   return canvasTexture(c, true);
 }
 
@@ -305,10 +309,9 @@ export function createScene(canvas, { reducedMotion = false, finaleTextEnd = () 
   softFill.position.set(0, -3, 6);
   scene.add(softFill);
 
-  const moon = new THREE.Mesh(
-    new THREE.SphereGeometry(0.8, 32, 32),
-    new THREE.MeshBasicMaterial({ map: moonTexture() }),
-  );
+  // A sprite, not a sphere: perspective stretches a sphere near the screen edge.
+  const moon = new THREE.Sprite(new THREE.SpriteMaterial({ map: moonTexture(), alphaTest: 0.01 }));
+  moon.renderOrder = 1;
   moon.position.set(3.9, 5.2, -8);
   scene.add(moon);
 
@@ -368,15 +371,6 @@ export function createScene(canvas, { reducedMotion = false, finaleTextEnd = () 
     depthWrite: false,
   }));
   scene.add(dust);
-
-  const ground = new THREE.Mesh(
-    new THREE.CircleGeometry(11, 48),
-    new THREE.ShadowMaterial({ opacity: 0.2 }),
-  );
-  ground.rotation.x = -Math.PI / 2;
-  ground.position.y = -2.3;
-  ground.receiveShadow = true;
-  scene.add(ground);
 
   const textures = petalTextures();
 
@@ -566,9 +560,9 @@ export function createScene(canvas, { reducedMotion = false, finaleTextEnd = () 
     const halfH = HALF_FOV * (cameraState.baseZ + 8);
     const x = intro ? 0 : (portrait ? -0.74 : -0.78) * halfH * aspect;
     const y = (intro ? 0.52 : portrait ? 0.86 : 0.62) * halfH;
-    const size = intro ? 1.75 : portrait ? 0.42 : 0.95;
+    const size = intro ? 2.8 : portrait ? 0.67 : 1.52;
     gsap.to(moon.position, { x, y, duration, ease: 'power2.inOut', overwrite: true });
-    gsap.to(moon.scale, { x: size, y: size, z: size, duration, ease: 'power2.inOut', overwrite: true });
+    gsap.to(moon.scale, { x: size, y: size, duration, ease: 'power2.inOut', overwrite: true });
   }
 
   function updateRoses(t) {
@@ -607,7 +601,6 @@ export function createScene(canvas, { reducedMotion = false, finaleTextEnd = () 
       if (!reducedMotion) {
         stars.rotation.y += dt * 0.008;
         dust.rotation.y += dt * 0.004;
-        moon.rotation.y += dt * 0.03;
         halo.material.opacity = 0.58 + Math.sin(t * 0.7) * 0.06 + celebration * 0.12;
 
         for (let i = 0; i < dustCount; i++) {
@@ -639,7 +632,7 @@ export function createScene(canvas, { reducedMotion = false, finaleTextEnd = () 
       }
 
       halo.position.copy(moon.position);
-      halo.scale.setScalar(5.2 * moon.scale.x);
+      halo.scale.setScalar(3.25 * moon.scale.x);
       look.x = THREE.MathUtils.damp(look.x, pointerTarget.x, 3, dt);
       look.y = THREE.MathUtils.damp(look.y, pointerTarget.y, 3, dt);
       const sway = reducedMotion ? 0 : 0.7;
@@ -712,7 +705,6 @@ export function createScene(canvas, { reducedMotion = false, finaleTextEnd = () 
     heads.visible = showRoses;
     plants.visible = showRoses;
     falling.visible = showRoses;
-    ground.visible = showRoses;
 
     frameScreen(reducedMotion ? 0 : 1.6);
 
