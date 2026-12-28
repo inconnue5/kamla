@@ -15,15 +15,19 @@ export const GALLERY_CAPTIONS = [
   'In the warm light, I still only thought of you.',
 ];
 
-// One line, revealed when a flower opens.
+// One line per rose in the garden, revealed when it opens.
 export const FLOWER_MESSAGES = [
   'I like the world more when you are in it.',
-  'You make the quiet hours feel less empty.',
-  'Some people feel like a place to return to. You do.',
+  'If this rose could speak, the only word it would know is your name.',
+  'You feel like a place to return to. Wherever you are, that is home.',
   'There is no version of tomorrow I want more than one beside you.',
-  'I would still choose the ordinary days, as long as they are with you.',
-  'You never have to earn the tenderness I feel for you.',
-  'This flower opened because you looked at it.',
+  'Give me the ordinary days, as long as they are with you.',
+  'You never have to earn my tenderness. It is already yours.',
+  'This rose was closed until you touched it. I know how it feels.',
+  'I hung the moon here so I would have more light to see you by.',
+  'Come closer. I want to say it quietly: it is you, it is always you.',
+  'Roses have a season. What I feel for you does not.',
+  'I could plant a thousand of these and still not have said it all.',
 ];
 
 export const ROSE_MESSAGE = 'If I could choose a thousand times, I would still find my way to you.';

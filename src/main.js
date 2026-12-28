@@ -116,6 +116,7 @@ const FLOWER_HINT = flowerMessage.textContent;
 function showFlowerMessage(index) {
   flowerMessage.textContent = index === FLOWER_COUNT ? ROSE_MESSAGE : FLOWER_MESSAGES[index % FLOWER_MESSAGES.length];
   flowerMessage.classList.add('spoken');
+  shower(5);
   chime(580 + (index % 7) * 80);
   if (!reducedMotion) gsap.fromTo(flowerMessage, { opacity: 0, y: 8 }, { opacity: 1, y: 0, duration: .6, overwrite: true });
 }
@@ -127,6 +128,11 @@ document.getElementById('scene').addEventListener('click', (event) => {
   if (!scene.bloomRose(index)) return;
   showFlowerMessage(index);
 });
+document.getElementById('scene').addEventListener('pointermove', (event) => {
+  const over = current === 'garden' && scene && scene.nearestRose(event.clientX, event.clientY) >= 0;
+  event.currentTarget.style.cursor = over ? 'pointer' : '';
+});
+setInterval(() => { if (current === 'garden' && !document.hidden) scene?.invite(); }, 3500);
 let fallbackFlower = 0;
 document.getElementById('nextFlower').addEventListener('click', () => {
   showFlowerMessage(scene ? scene.bloomNext() : fallbackFlower++);

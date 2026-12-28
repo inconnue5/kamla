@@ -56,7 +56,7 @@ h1:focus, h2:focus { outline: none; }
 #scene { transition: opacity 1.2s ease; }
 [data-screen="gallery"] #scene { opacity: .5; }
 [data-screen="letter"] #scene { opacity: .6; }
-#webglFallback { background: radial-gradient(circle at 50% 24%, #ffeedd 0 64px, rgba(255,200,215,.28) 66px, transparent 190px); opacity: 0; }
+#webglFallback { background: radial-gradient(circle at 50% 24%, #ffeedd 0 64px, rgba(255,200,215,.28) 66px, transparent 190px); opacity: 0; pointer-events: none; }
 .no-webgl #scene { display: none; }
 .no-webgl #webglFallback { opacity: .8; }
 #petals { position: fixed; inset: 0; z-index: 5; pointer-events: none; overflow: hidden; }
@@ -118,7 +118,7 @@ h1 .heart { font-size: .24em; color: var(--rose); vertical-align: top; margin-le
 
 #garden, #letter { justify-content: space-between; }
 .garden-copy, .gallery-copy { display: flex; flex-direction: column; align-items: center; gap: 8px; }
-.flower-message { max-width: 40ch; }
+.flower-message { max-width: 40ch; text-wrap: balance; }
 .flower-message.spoken { font: 400 29px/1.2 var(--hand); color: var(--gold); }
 
 /* Album: a pile of prints, each with its words on the paper */

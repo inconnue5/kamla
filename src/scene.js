@@ -742,6 +742,13 @@ export function createScene(canvas, { reducedMotion = false, finaleTextEnd = () 
     const hit = raycaster.intersectObject(heads, false)[0];
     if (hit) return hit.instanceId;
 
+    return nearestRose(clientX, clientY);
+  }
+
+  // Cheap enough to run on every pointer move.
+  function nearestRose(clientX, clientY) {
+    if (!heads.visible) return -1;
+    const rect = canvas.getBoundingClientRect();
     // Fingers are not cursors: accept the nearest flower head within a thumb.
     const limit = Math.max(52, Math.min(rect.width, rect.height) * 0.11);
     let best = -1;
@@ -760,6 +767,14 @@ export function createScene(canvas, { reducedMotion = false, finaleTextEnd = () 
       }
     }
     return best;
+  }
+
+  // A closed rose stirs now and then, asking to be touched.
+  function invite() {
+    const closed = roses.filter((rose) => rose.visible && !rose.bloomed);
+    const rose = closed[Math.floor(Math.random() * closed.length)];
+    if (!rose || reducedMotion) return;
+    gsap.to(rose, { pulse: 0.8, open: BUD + 0.18, duration: 0.9, yoyo: true, repeat: 1, ease: 'sine.inOut' });
   }
 
   function bloomRose(index) {
@@ -873,5 +888,5 @@ export function createScene(canvas, { reducedMotion = false, finaleTextEnd = () 
     };
   }
 
-  return { setScreen, pickRose, bloomRose, bloomNext, reset, dispose };
+  return { setScreen, pickRose, nearestRose, invite, bloomRose, bloomNext, reset, dispose };
 }
