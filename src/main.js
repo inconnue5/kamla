@@ -131,7 +131,7 @@ function showFlowerMessage(index) {
   if (found === FLOWER_COUNT) waitForHeart();
 }
 
-/* The eleventh secret gets time to be read before the petals gather. */
+/* The petals leave almost at once; the eleventh secret stays readable until the heart is whole. */
 let heartTimer = null;
 let heartShown = false;
 function waitForHeart() {
@@ -140,11 +140,18 @@ function waitForHeart() {
     heartTimer = null;
     if (current !== 'garden') return;
     heartShown = true;
-    gardenNote.textContent = GARDEN_NOTE;
-    say(HEART_MESSAGE);
+    // Lay the heart out around the last message, which is taller, before it appears.
+    const secret = flowerMessage.textContent;
+    flowerMessage.textContent = HEART_MESSAGE;
     scene?.showHeart();
-    [523, 659, 784, 1047].forEach((note, i) => setTimeout(() => chime(note), i * 260));
-  }, 4200);
+    flowerMessage.textContent = secret;
+    [523, 659, 784, 1047].forEach((note, i) => setTimeout(() => chime(note), i * 200));
+    heartTimer = setTimeout(() => {
+      heartTimer = null;
+      gardenNote.textContent = GARDEN_NOTE;
+      say(HEART_MESSAGE);
+    }, 2600);
+  }, 400);
 }
 
 document.getElementById('scene').addEventListener('click', (event) => {

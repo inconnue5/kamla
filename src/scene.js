@@ -786,8 +786,8 @@ export function createScene(canvas, { reducedMotion = false, finaleTextEnd = () 
   function showHeart() {
     if (heart.on) return;
     heart.on = true;
-    frameScreen(reducedMotion ? 0 : 2.4);
-    gatherHeart(1, 4.5);
+    frameScreen(reducedMotion ? 0 : 1.4);
+    gatherHeart(1, 2.4);
   }
 
   function setScreen(id) {
