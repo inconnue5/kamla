@@ -689,7 +689,7 @@ export function createScene(canvas, { reducedMotion = false, finaleTextEnd = () 
     }[currentScreen];
     gsap.to(cameraState, { y, z: cameraState.baseZ + dz, duration, ease: 'power2.inOut', overwrite: true });
     // In the finale the garden sinks until its highest petal clears the last words.
-    const skyline = (1 - 2 * Math.min(finaleTextEnd(), 0.88)) * HALF_FOV * (cameraState.baseZ - 0.6) - 0.1;
+    const skyline = (1 - 2 * Math.min(finaleTextEnd(), 0.88)) * HALF_FOV * (cameraState.baseZ - 0.6) - 0.35; // the camera looks slightly down
     gsap.to(garden, {
       y: currentScreen === 'finale' ? Math.min(0, skyline - gardenTop) : 0,
       duration,
@@ -782,10 +782,9 @@ export function createScene(canvas, { reducedMotion = false, finaleTextEnd = () 
         gsap.to(rose, { pulse: 0, duration: duration * 1.3, ease: 'power2.out' });
       },
     });
-    if (!rose.bloomed) {
-      rose.bloomed = true;
-      gsap.to(rose, { open: 1, duration: reducedMotion ? 0 : 2.2, ease: 'power2.inOut' });
-    }
+    rose.bloomed = true;
+    // Always resume: a second tap has just killed the tween that was opening it.
+    gsap.to(rose, { open: 1, duration: reducedMotion ? 0 : 2.2 * (1 - rose.open), ease: 'power2.out' });
     return true;
   }
 
@@ -875,6 +874,7 @@ export function createScene(canvas, { reducedMotion = false, finaleTextEnd = () 
           y: rose.position.y + garden.y,
           z: rose.position.z,
           visible: rose.visible,
+          open: rose.open,
         }));
       },
     };

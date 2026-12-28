@@ -116,7 +116,7 @@ const FLOWER_HINT = flowerMessage.textContent;
 function showFlowerMessage(index) {
   flowerMessage.textContent = index === FLOWER_COUNT ? ROSE_MESSAGE : FLOWER_MESSAGES[index % FLOWER_MESSAGES.length];
   flowerMessage.classList.add('spoken');
-  shower(5);
+  if (petals.childElementCount < 20) shower(5);
   chime(580 + (index % 7) * 80);
   if (!reducedMotion) gsap.fromTo(flowerMessage, { opacity: 0, y: 8 }, { opacity: 1, y: 0, duration: .6, overwrite: true });
 }

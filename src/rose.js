@@ -38,13 +38,15 @@ function surface(cols, rows, at) {
 function spiral(cols, rows, lean) {
   const petalsPerTurn = 3.6;
   return surface(cols, rows, (s, x) => {
-    const t = s * 17 * Math.PI - TAU;
+    const start = (-3 / petalsPerTurn) * TAU; // exactly where a petal begins, so none is cut
+    const t = start + s * (15 * Math.PI - start);
     const inner = s;
-    const phi = (Math.PI / 2) * Math.exp(-t / (8 * Math.PI)) * lean;
+    // The oldest petals open flat; any further and they hang off the flower.
+    const phi = Math.min((Math.PI / 2) * Math.exp(-t / (8 * Math.PI)), 1.68) * lean;
     const across = (((petalsPerTurn * t) % TAU) + TAU) % TAU / Math.PI; // 0..2 over one petal
     const petal = Math.floor((petalsPerTurn * t) / TAU);
     const vary = Math.sin(petal * 12.9898) * 0.5;
-    const ripple = (Math.sin(15 * t) / 140 + Math.sin(6.3 * t + petal) / 90) * (1 - inner * 0.6);
+    const ripple = (Math.sin(6.3 * t + petal) / 80) * (1 - inner * 0.6);
     const reach = 1 - Math.pow(1 - across, 4) / 2 + ripple + vary * 0.07 * (1 - inner);
     const cup = 2 * Math.pow(x * x - x, 2) * Math.sin(phi);
     // The lip rolls outwards, more on the older petals.
@@ -115,8 +117,8 @@ function roseLeaf() {
 /* Everything below the flower, merged so a whole plant is a single instance. */
 export function rosePlant() {
   // Long enough to root below the screen, whatever its shape.
-  const stem = [[0.1, -9, -0.3], [-0.08, -4, -0.1], [0.04, -2, 0.03], [-0.03, -0.9, -0.03], [0, 0.02, 0]];
-  const parts = [tube(stem, 0.036, 60)];
+  const stem = [[0.15, -18, -0.4], [0.1, -9, -0.3], [-0.08, -4, -0.1], [0.04, -2, 0.03], [-0.03, -0.9, -0.03], [0, 0.02, 0]];
+  const parts = [tube(stem, 0.036, 90)];
 
   const hip = painted(new THREE.SphereGeometry(0.13, 14, 10).scale(1, 0.9, 1).translate(0, 0.02, 0), [0.14, 0.3, 0.13]);
   parts.push(hip);
