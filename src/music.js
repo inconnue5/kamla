@@ -27,7 +27,7 @@ function loadYouTubeAPI() {
  * From then on it is never allowed to stop: it resumes after the OS pauses it,
  * retries once if YouTube refuses, and loops forever.
  */
-export function createMusic() {
+export function createMusic(onChange = () => {}) {
   let player = null;
   let loading = null;
   let soundOn = false;
@@ -92,6 +92,7 @@ export function createMusic() {
               event.target.setVolume(0);
               event.target.playVideo();
               if (wantsSound) enableSound();
+              onChange();
             },
             onStateChange: (event) => {
               if (event.data === YT.PlayerState.ENDED) event.target.playVideo();
@@ -99,6 +100,7 @@ export function createMusic() {
             onError: () => {
               if (retried) {
                 failed = true;
+                onChange();
                 return;
               }
               retried = true;
@@ -115,6 +117,7 @@ export function createMusic() {
       })
       .catch(() => {
         failed = true;
+        onChange();
       });
   }
 

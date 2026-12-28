@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#160b12">
+  <meta name="theme-color" content="#1b1434">
   <meta name="description" content="A little world made for Kamla, from Amine.">
   <meta name="robots" content="noindex, nofollow">
   <title>Kamla — From Amine ❤️</title>
@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="preconnect" href="https://www.youtube.com">
   <link rel="dns-prefetch" href="https://www.youtube.com">
-  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@400;600&family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400;1,500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@400;600&family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/src/style.css">
 </head>
 <body>
@@ -27,38 +27,36 @@
 
   <button id="soundToggle" class="sound-toggle" aria-label="Turn on the music">
     <span class="sound-icon" aria-hidden="true">♪</span>
-    <span class="sound-label" id="soundLabel">sound</span>
+    <span id="soundLabel">Play music</span>
   </button>
-
-  <div id="flowerMessage" class="flower-message" role="status" aria-live="polite"></div>
 
   <main id="app">
     <section class="screen active" id="intro" aria-labelledby="intro-title">
       <div class="intro-content">
         <span class="eyebrow reveal">A little world exists only for you...</span>
-        <h1 id="intro-title" class="reveal">Kamla<span class="heart">♥</span></h1>
+        <h1 id="intro-title" tabindex="-1" class="reveal">Kamla<span class="heart">♥</span></h1>
         <p class="soft-line reveal">Someone made something special for you.</p>
-        <button class="glow-btn reveal" data-next="garden">Open your surprise <span aria-hidden="true">✨</span></button>
+        <button class="glow-btn reveal" data-next="garden">Open your surprise</button>
       </div>
     </section>
 
     <section class="screen" id="garden" aria-labelledby="garden-title">
       <div class="garden-copy">
         <span class="eyebrow">A garden, for you</span>
-        <h2 id="garden-title">I planted these for you</h2>
-        <p>Touch a flower. Each one has something to say.</p>
+        <h2 id="garden-title" tabindex="-1">I planted these for you</h2>
+        <p id="flowerMessage" class="flower-message" role="status">Touch a flower. Each one has something to say.</p>
+        <button class="text-btn key-only" id="nextFlower">Open the next flower</button>
       </div>
-      <button class="glow-btn" data-next="gallery">There is something else <span aria-hidden="true">→</span></button>
+      <button class="glow-btn" data-next="gallery">There is something else</button>
     </section>
 
     <section class="screen" id="gallery" aria-labelledby="gallery-title">
       <div class="gallery-copy">
         <span class="eyebrow">A little album</span>
-        <h2 id="gallery-title">The way I remember you</h2>
+        <h2 id="gallery-title" tabindex="-1">The way I remember you</h2>
       </div>
 
       <div class="gallery-stage">
-        <button class="nav-arrow prev" id="photoPrev" aria-label="Previous photo">‹</button>
         <figure class="photo-card active" data-photo="0">
           <img src="/photos/01-mirror-leather.jpeg" alt="Kamla taking a mirror selfie in a leather jacket">
           <figcaption>The world went quiet, and all I could see was you.</figcaption>
@@ -84,50 +82,55 @@
           <figcaption>In the warm light, I still only thought of you.</figcaption>
           <button class="expand" data-expand="4" aria-label="View photo full screen">⤢</button>
         </figure>
-        <button class="nav-arrow next" id="photoNext" aria-label="Next photo">›</button>
       </div>
 
-      <div class="photo-dots" id="photoDots" aria-label="Choose a photo"></div>
-      <button class="glow-btn" data-next="letter">I wrote you something <span aria-hidden="true">💌</span></button>
+      <div class="photo-nav">
+        <button class="nav-arrow" id="photoPrev" aria-label="Previous photo">‹</button>
+        <div class="photo-dots" id="photoDots" role="group" aria-label="Choose a photo"></div>
+        <button class="nav-arrow" id="photoNext" aria-label="Next photo">›</button>
+      </div>
+      <button class="glow-btn" data-next="letter">I wrote you something</button>
     </section>
 
     <section class="screen" id="letter" aria-labelledby="letter-title">
       <div class="envelope-scene" id="envelopeScene">
         <button class="envelope" id="envelope" aria-label="Open the letter">
+          <span class="envelope-face"></span>
           <span class="envelope-flap"></span>
-          <span class="envelope-face"><span class="wax">♥</span></span>
+          <span class="wax">♥</span>
           <span class="envelope-note">For Kamla</span>
         </button>
 
-        <article class="letter-paper" id="letterPaper" aria-hidden="true">
+        <article class="letter-paper" id="letterPaper" tabindex="0" aria-labelledby="letter-title" inert>
           <span class="eyebrow">A letter from Amine</span>
-          <h2 id="letter-title">My Kamla,</h2>
+          <h2 id="letter-title" tabindex="-1">My Kamla,</h2>
           <div id="letterBody"></div>
           <p class="signature" id="letterSignature"></p>
           <div class="final-heart" id="finalHeart" aria-hidden="true">♥</div>
         </article>
       </div>
+      <p class="letter-hint" id="letterHint">Touch the seal to open it</p>
       <button class="glow-btn hidden" id="toFinale" data-next="finale">One last surprise…</button>
     </section>
 
     <section class="screen" id="finale" aria-labelledby="finale-title">
       <div class="final-content">
         <span class="eyebrow" id="finalNames">Kamla + Amine</span>
-        <h2 id="finale-title">My favorite place will always be beside you.</h2>
+        <h2 id="finale-title" tabindex="-1">My favorite place will always be beside you.</h2>
         <p class="final-first">If I could choose a thousand times, I would still find my way to you.</p>
         <p class="forever" aria-hidden="true">∞</p>
         <p class="soft-line">Maybe this can brighten your day—but honestly, you're the one who brightens mine.</p>
         <div class="mini">Made with love by Amine</div>
-        <button class="text-btn" id="replay">↻ Start again</button>
+        <button class="text-btn" id="replay">Start again</button>
       </div>
     </section>
   </main>
 
-  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Photo viewer" hidden>
+  <dialog class="lightbox" id="lightbox" aria-label="Photo viewer">
     <button class="lightbox-close" id="lightboxClose" aria-label="Close photo">×</button>
-    <img id="lightboxImg" src="" alt="">
+    <img id="lightboxImg" alt="">
     <p id="lightboxCaption"></p>
-  </div>
+  </dialog>
 
   <script type="module" src="/src/main.js"></script>
 </body>

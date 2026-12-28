@@ -2,15 +2,15 @@ import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import gsap from 'gsap';
+import { roseHead, rosePlant } from './rose.js';
 
-const ROSE_COLORS = [0xc9214c, 0xe0577c, 0xffd9de, 0xa8153d, 0xf2a7b8, 0xe74f72, 0xfff0f0];
+const ROSE_COLORS = [0xc4122f, 0xe8436b, 0xffc2cf, 0xa30d2b, 0xf58aa4, 0xd92550, 0xfff0e4];
 const FLOWER_COUNT = 11;
 const TOTAL_ROSES = FLOWER_COUNT + 1;
-const PETALS_PER_ROSE = 30;
+const BUD = 0.3; // how open a rose is before she touches it
 const SEED = 20251203;
-const GOLDEN_ANGLE = 2.399963229728653;
-const FLOWER_UP = new THREE.Vector3(0, 0, 1);
 
 /* A seeded generator: the garden is arranged by hand but never reshuffles. */
 function makeRng(seed) {
@@ -34,7 +34,8 @@ function petalGeometry() {
 
   for (let j = 0; j <= rows; j++) {
     const v = j / rows;
-    const width = 0.42 * Math.pow(Math.sin(Math.PI * Math.pow(v, 0.74)), 0.62);
+    // Broad and round at the tip: a pointed blade reads as a lotus, not a rose.
+    const width = 0.5 * Math.pow(v, 0.6) * Math.sqrt(1 - Math.pow(v, 5)) + 0.02 * (1 - v);
     for (let i = 0; i <= cols; i++) {
       const u = i / cols;
       const across = 1 - Math.pow(u * 2 - 1, 2);
@@ -62,54 +63,6 @@ function petalGeometry() {
   geo.setIndex(indices);
   geo.computeVertexNormals();
   return geo;
-}
-
-function leafGeometry() {
-  const cols = 8;
-  const rows = 14;
-  const positions = [];
-  const uvs = [];
-  const indices = [];
-
-  for (let j = 0; j <= rows; j++) {
-    const v = j / rows;
-    const width = 0.24 * Math.pow(Math.sin(Math.PI * Math.pow(v, 0.62)), 0.7);
-    for (let i = 0; i <= cols; i++) {
-      const u = i / cols;
-      const across = 1 - Math.pow(u * 2 - 1, 2);
-      const fold = -0.11 * across * Math.pow(v, 0.7);
-      const curl = 0.16 * Math.pow(v, 2.2);
-      positions.push((u * 2 - 1) * width, v, fold + curl);
-      uvs.push(u, v);
-    }
-  }
-
-  for (let j = 0; j < rows; j++) {
-    for (let i = 0; i < cols; i++) {
-      const a = j * (cols + 1) + i;
-      const b = a + 1;
-      const c = a + cols + 1;
-      const d = c + 1;
-      indices.push(a, c, b, b, c, d);
-    }
-  }
-
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-  geo.setIndex(indices);
-  geo.computeVertexNormals();
-  return geo;
-}
-
-function stemGeometry() {
-  const curve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0, -2.15, 0),
-    new THREE.Vector3(0.06, -1.5, 0.04),
-    new THREE.Vector3(-0.05, -0.78, -0.04),
-    new THREE.Vector3(0, 0, 0),
-  ]);
-  return new THREE.TubeGeometry(curve, 26, 0.026, 8, false);
 }
 
 function canvasTexture(canvas, srgb) {
@@ -197,6 +150,43 @@ function glowTexture() {
   return new THREE.CanvasTexture(c);
 }
 
+/* Dusk, from indigo down to a rose horizon. */
+function skyTexture() {
+  const c = document.createElement('canvas');
+  c.width = 4;
+  c.height = 512;
+  const ctx = c.getContext('2d');
+  const g = ctx.createLinearGradient(0, 0, 0, 512);
+  g.addColorStop(0, '#1b1434');
+  g.addColorStop(0.45, '#451a40');
+  g.addColorStop(0.8, '#7a2a4a');
+  g.addColorStop(1, '#5a1c36');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 4, 512);
+  return canvasTexture(c, true);
+}
+
+function moonTexture() {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#fff1e2';
+  ctx.fillRect(0, 0, 512, 256);
+  const rand = makeRng(SEED);
+  for (let i = 0; i < 70; i++) {
+    const x = rand() * 512;
+    const y = 30 + rand() * 196;
+    const r = 6 + rand() * 30;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, 'rgba(190,140,150,0.34)');
+    g.addColorStop(1, 'rgba(190,140,150,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  return canvasTexture(c, true);
+}
+
 /* A studio painted into a canvas and prefiltered: a warm key, a pink rim and a
    dark floor. It is what turns flat plastic into a lit, reflective petal, and it
    costs no download at all. */
@@ -255,7 +245,7 @@ function instanced(geo, mat, count) {
   return mesh;
 }
 
-export function createScene(canvas, { reducedMotion = false } = {}) {
+export function createScene(canvas, { reducedMotion = false, finaleTextEnd = () => 0.7 } = {}) {
   let renderer;
   try {
     renderer = new THREE.WebGLRenderer({
@@ -273,13 +263,15 @@ export function createScene(canvas, { reducedMotion = false } = {}) {
   const dprFor = (t) => Math.min(window.devicePixelRatio || 1, t === 0 ? 2 : t === 1 ? 1.5 : 1.2);
 
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.toneMappingExposure = 1.0;
   renderer.shadowMap.enabled = !coarse;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   const scene = new THREE.Scene();
-  scene.fog = new THREE.FogExp2(0x160b12, 0.011);
+  const sky = skyTexture();
+  scene.background = sky;
+  scene.fog = new THREE.FogExp2(0x451a40, 0.011);
 
   let envMap = null;
   try {
@@ -292,9 +284,9 @@ export function createScene(canvas, { reducedMotion = false } = {}) {
   const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 160);
   const cameraState = { y: 0, z: 10.5, baseZ: 10.5 };
 
-  scene.add(new THREE.AmbientLight(0xffe4ee, 0.55));
+  scene.add(new THREE.AmbientLight(0xffdfe8, 0.35));
 
-  const key = new THREE.DirectionalLight(0xffd9bd, 1.9);
+  const key = new THREE.DirectionalLight(0xffe2c8, 2.6);
   key.position.set(4.5, 7.5, 7);
   key.castShadow = !coarse;
   key.shadow.mapSize.set(1024, 1024);
@@ -305,7 +297,7 @@ export function createScene(canvas, { reducedMotion = false } = {}) {
   key.shadow.bias = -0.0012;
   scene.add(key);
 
-  const rim = new THREE.DirectionalLight(0xff8fb4, 1.35);
+  const rim = new THREE.DirectionalLight(0xff9ac0, 2.4);
   rim.position.set(-5.5, 1.5, -5);
   scene.add(rim);
 
@@ -315,7 +307,7 @@ export function createScene(canvas, { reducedMotion = false } = {}) {
 
   const moon = new THREE.Mesh(
     new THREE.SphereGeometry(0.8, 32, 32),
-    new THREE.MeshBasicMaterial({ color: 0xffeff3 }),
+    new THREE.MeshBasicMaterial({ map: moonTexture() }),
   );
   moon.position.set(3.9, 5.2, -8);
   scene.add(moon);
@@ -347,7 +339,8 @@ export function createScene(canvas, { reducedMotion = false } = {}) {
   starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
   const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({
     color: 0xffe9f0,
-    size: 0.13,
+    map: haloTexture,
+    size: 0.24,
     transparent: true,
     opacity: 0.7,
     depthWrite: false,
@@ -366,8 +359,9 @@ export function createScene(canvas, { reducedMotion = false } = {}) {
   const dustGeo = new THREE.BufferGeometry();
   dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
   const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({
-    color: 0xffd9a8,
-    size: 0.07,
+    color: 0xffd08a,
+    map: haloTexture,
+    size: 0.2,
     transparent: true,
     opacity: 0.55,
     blending: THREE.AdditiveBlending,
@@ -389,154 +383,78 @@ export function createScene(canvas, { reducedMotion = false } = {}) {
   const petalMat = new THREE.MeshPhysicalMaterial({
     map: textures.map,
     bumpMap: textures.bump,
-    bumpScale: 0.012,
-    color: 0xffffff,
-    roughness: 0.62,
-    metalness: 0,
-    sheen: 1,
-    sheenRoughness: 0.48,
-    sheenColor: new THREE.Color(0xffc9d8),
-    clearcoat: 0.16,
-    clearcoatRoughness: 0.72,
-    emissive: new THREE.Color(0x3d0817),
-    emissiveIntensity: 0.07,
-    envMapIntensity: 1.35,
+    bumpScale: 0.5,
+    vertexColors: true,
+    roughness: 0.58,
+    sheen: 0.7,
+    sheenRoughness: 0.4,
+    sheenColor: new THREE.Color(0xffa9be),
+    envMapIntensity: 0.9,
     side: THREE.DoubleSide,
   });
+  // The petals themselves unfold: each vertex travels from its place in the bud to
+  // its place in the bloom. Thin lips also let the light behind them through.
+  petalMat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>
+        attribute vec3 budPosition;
+        attribute vec3 budNormal;
+        attribute float bloom;`)
+      .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = normalize(mix(budNormal, normal, bloom));')
+      .replace('#include <begin_vertex>', 'vec3 transformed = mix(budPosition, position, bloom);');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        float facing = abs(dot(normalize(normal), normalize(vViewPosition)));
+        totalEmissiveRadiance += diffuseColor.rgb * (0.07 + 0.42 * pow(1.0 - facing, 2.5));`);
+  };
 
-  const leafMat = new THREE.MeshPhysicalMaterial({
-    color: 0x2f6b4b,
-    roughness: 0.55,
-    metalness: 0,
-    sheen: 0.55,
-    sheenColor: new THREE.Color(0x9fd6b4),
-    clearcoat: 0.3,
-    envMapIntensity: 1.1,
-    side: THREE.DoubleSide,
-  });
-
-  const sepalMat = new THREE.MeshPhysicalMaterial({
-    color: 0x2b6042,
-    roughness: 0.6,
-    sheen: 0.4,
-    sheenColor: new THREE.Color(0x8fc9a3),
-    side: THREE.DoubleSide,
-  });
-
-  const stemMat = new THREE.MeshStandardMaterial({ color: 0x2d6046, roughness: 0.72 });
-  const coreMat = new THREE.MeshStandardMaterial({
-    color: 0xffd98c,
-    emissive: 0xc98a3c,
-    emissiveIntensity: 0.35,
+  const plantMat = new THREE.MeshPhysicalMaterial({
+    vertexColors: true,
     roughness: 0.5,
+    clearcoat: 0.25,
+    clearcoatRoughness: 0.5,
+    side: THREE.DoubleSide,
   });
-  const receptacleMat = new THREE.MeshStandardMaterial({ color: 0x2a5c40, roughness: 0.7 });
 
   const petalGeo = petalGeometry();
-  const leafGeo = leafGeometry();
+  const headGeo = coarse ? roseHead(480, 12) : roseHead(640, 14);
+  const bloomAttribute = new THREE.InstancedBufferAttribute(new Float32Array(TOTAL_ROSES), 1);
+  bloomAttribute.setUsage(THREE.DynamicDrawUsage);
+  headGeo.setAttribute('bloom', bloomAttribute);
 
-  const petals = instanced(petalGeo, petalMat, TOTAL_ROSES * PETALS_PER_ROSE);
-  const leaves = instanced(leafGeo, leafMat, TOTAL_ROSES * 2);
-  const sepals = instanced(leafGeo, sepalMat, TOTAL_ROSES * 5);
-  const stems = instanced(stemGeometry(), stemMat, TOTAL_ROSES);
-  const cores = instanced(new THREE.SphereGeometry(0.11, 14, 12), coreMat, TOTAL_ROSES);
-  const receptacles = instanced(new THREE.SphereGeometry(0.17, 14, 12), receptacleMat, TOTAL_ROSES);
-
-  scene.add(petals, leaves, sepals, stems, cores, receptacles);
+  const heads = instanced(headGeo, petalMat, TOTAL_ROSES);
+  const plants = instanced(rosePlant(), plantMat, TOTAL_ROSES);
+  heads.receiveShadow = plants.receiveShadow = !coarse;
+  scene.add(heads, plants);
 
   const roses = [];
+  const headBases = [];
   for (let r = 0; r < TOTAL_ROSES; r++) {
+    const special = r === FLOWER_COUNT;
+    const rand = makeRng(SEED + r * 977);
     roses.push({
-      index: r,
-      special: r === FLOWER_COUNT,
-      visible: r !== FLOWER_COUNT,
+      special,
+      visible: !special,
       position: new THREE.Vector3(),
       scale: 1,
-      open: r === FLOWER_COUNT ? 0.35 : 0.88,
+      open: 0,
       pulse: 0,
       bloomed: false,
       phase: r * 0.77,
+      turn: rand() * 0.9 - 0.45,
     });
+    // Each head nods towards her, never quite the same way.
+    headBases.push(new THREE.Matrix4()
+      .makeRotationFromEuler(new THREE.Euler(special ? -0.5 : -0.62 - rand() * 0.28, (rand() - 0.5) * 0.7, rand() * 6.28))
+      .setPosition(0, 0.04, 0));
+    heads.setColorAt(r, new THREE.Color(special ? 0xd81f48 : ROSE_COLORS[r % ROSE_COLORS.length]));
   }
-
-  if (petals.instanceColor) petals.instanceColor.needsUpdate = true;
-
-  // Local transforms, one per plant part, in each rose's own space.
-  const petalBases = [];
-  const leafBases = [];
-  const sepalBases = [];
-  const coreBases = [];
-  const receptacleBases = [];
-
-  for (let r = 0; r < TOTAL_ROSES; r++) {
-    const rand = makeRng(SEED + r * 977);
-
-    for (let i = 0; i < PETALS_PER_ROSE; i++) {
-      const t = i / (PETALS_PER_ROSE - 1);
-      const angle = i * GOLDEN_ANGLE + r * 0.41;
-      const radius = 0.31 * Math.pow(1 - t, 1.25) + 0.008;
-      const tilt = THREE.MathUtils.lerp(0.2, 1.3, Math.pow(t, 0.9)) + (rand() - 0.5) * 0.09;
-      const size = THREE.MathUtils.lerp(1, 0.4, Math.pow(t, 0.75)) * (0.94 + rand() * 0.12);
-
-      const aHat = new THREE.Vector3(Math.cos(angle), Math.sin(angle), 0);
-      const dir = new THREE.Vector3(
-        aHat.x * Math.cos(tilt),
-        aHat.y * Math.cos(tilt),
-        Math.sin(tilt),
-      ).normalize();
-
-      const xAxis = new THREE.Vector3().crossVectors(dir, FLOWER_UP);
-      if (xAxis.lengthSq() < 1e-6) xAxis.set(1, 0, 0);
-      xAxis.normalize();
-      const zAxis = new THREE.Vector3().crossVectors(xAxis, dir).normalize();
-
-      const m = new THREE.Matrix4().makeBasis(xAxis, dir, zAxis);
-      m.multiply(new THREE.Matrix4().makeRotationY((rand() - 0.5) * 0.62));
-      m.scale(new THREE.Vector3(size, size * (0.9 + rand() * 0.2), size));
-
-      const pos = aHat.clone().multiplyScalar(radius);
-      pos.z = -0.19 + 0.36 * Math.pow(t, 1.15) + (rand() - 0.5) * 0.025;
-      m.setPosition(pos);
-      petalBases.push(m);
-
-      const tint = new THREE.Color(ROSE_COLORS[r % ROSE_COLORS.length]);
-      tint.lerp(new THREE.Color(0xffffff), rand() * 0.14);
-      petals.setColorAt(r * PETALS_PER_ROSE + i, tint);
-    }
-
-    for (let k = 0; k < 2; k++) {
-      const side = k === 0 ? 1 : -1;
-      const m = new THREE.Matrix4();
-      m.makeRotationFromEuler(new THREE.Euler(0.42, side * 0.7, side * 1.15));
-      m.scale(new THREE.Vector3(1.05, 1.15, 1.05));
-      m.setPosition(side * 0.05, side > 0 ? -1.15 : -1.55, 0.04);
-      leafBases.push(m);
-    }
-
-    for (let k = 0; k < 5; k++) {
-      const a = (k / 5) * Math.PI * 2 + r;
-      const m = new THREE.Matrix4();
-      m.makeRotationFromEuler(new THREE.Euler(1.05, Math.PI * 0.5, -a));
-      m.scale(new THREE.Vector3(0.34, 0.4, 0.34));
-      m.setPosition(Math.cos(a) * 0.12, Math.sin(a) * 0.12, -0.16);
-      sepalBases.push(m);
-    }
-    coreBases.push(new THREE.Matrix4().makeTranslation(0, 0, 0.11));
-    receptacleBases.push(
-      new THREE.Matrix4()
-        .makeTranslation(0, 0, -0.2)
-        .multiply(new THREE.Matrix4().makeScale(0.86, 0.86, 0.72)),
-    );
-  }
-  if (petals.instanceColor) petals.instanceColor.needsUpdate = true;
 
   // A slow drift of petals that never lands on the same pixel twice.
   const fallingCount = coarse ? 34 : 52;
-  const falling = new THREE.InstancedMesh(petalGeo, new THREE.MeshBasicMaterial({
-    color: 0xffffff,
+  const falling = new THREE.InstancedMesh(petalGeo, new THREE.MeshStandardMaterial({
     side: THREE.DoubleSide,
-    transparent: true,
-    opacity: 0.8,
+    roughness: 0.6,
   }), fallingCount);
   falling.frustumCulled = false;
   falling.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -563,6 +481,8 @@ export function createScene(canvas, { reducedMotion = false } = {}) {
   let bloomPass = null;
   try {
     composer = new EffectComposer(renderer);
+    // The canvas antialias flag does not reach the composer's own buffers.
+    composer.renderTarget1.samples = composer.renderTarget2.samples = 4;
     composer.addPass(new RenderPass(scene, camera));
     bloomPass = new UnrealBloomPass(
       new THREE.Vector2(window.innerWidth * 0.5, window.innerHeight * 0.5),
@@ -571,6 +491,8 @@ export function createScene(canvas, { reducedMotion = false } = {}) {
       0.84,
     );
     composer.addPass(bloomPass);
+    // Without this the composer skips tone mapping and sRGB, and the scene goes black.
+    composer.addPass(new OutputPass());
   } catch (error) {
     composer = null;
   }
@@ -587,106 +509,105 @@ export function createScene(canvas, { reducedMotion = false } = {}) {
 
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
-  const pointerTarget = { x: 0 };
-  const clock = new THREE.Clock();
+  const pointerTarget = { x: 0, y: 0 };
+  const look = { x: 0, y: 0 };
+  const timer = new THREE.Timer();
   const dummy = new THREE.Object3D();
   const tmpMatrix = new THREE.Matrix4();
-  const tmpMatrix2 = new THREE.Matrix4();
   const projected = new THREE.Vector3();
 
   let frame = 0;
   let running = true;
   let celebration = 0;
-  let groupOffsetY = 0;
+  const garden = { y: 0 };
+  let gardenTop = 0;
   let opened = false;
   let sampledFrames = 0;
   let sampledTime = 0;
   let qualityChecked = false;
 
-  const layout = { span: 8.6, baseY: -2.1, zScale: 1.5 };
+  let currentScreen = 'intro';
 
+  const HALF_FOV = Math.tan(THREE.MathUtils.degToRad(22.5));
+
+  // Staggered beds, spaced so that every flower can be seen and touched.
   function layoutRoses(aspect) {
     const portrait = aspect < 0.85;
-    layout.span = portrait ? 3.6 : 8.6;
-    layout.baseY = portrait ? -1.95 : -2.1;
-    layout.zScale = portrait ? 0.9 : 1.5;
+    const beds = portrait ? [4, 3, 4] : [5, 6];
+    const widest = Math.max(...beds);
+    const spacing = Math.min(portrait ? 1.5 : 2.1, (2 * HALF_FOV * cameraState.baseZ * aspect * 0.94) / widest);
+    const bedGap = spacing * (portrait ? 0.98 : 0.8);
 
-    for (let r = 0; r < FLOWER_COUNT; r++) {
-      const t = FLOWER_COUNT === 1 ? 0 : r / (FLOWER_COUNT - 1);
-      const rose = roses[r];
-      rose.position.set(
-        (t - 0.5) * layout.span,
-        layout.baseY + Math.sin(t * Math.PI) * 0.3 + (r % 3) * 0.05,
-        Math.sin(t * Math.PI) * layout.zScale - 0.5,
-      );
-      rose.scale = (0.72 + Math.sin(t * Math.PI) * 0.22) * (portrait ? 0.94 : 1);
-    }
+    let r = 0;
+    beds.forEach((count, bed) => {
+      for (let i = 0; i < count; i++, r++) {
+        const rose = roses[r];
+        const x = i - (count - 1) / 2;
+        rose.position.set(
+          x * spacing,
+          -2.05 + (beds.length - 1 - bed) * bedGap + Math.cos(x * 0.6) * 0.18 + (r % 3) * 0.07,
+          bed * 0.55 - 0.6,
+        );
+        rose.scale = (spacing / 2.15) * (0.92 + (r % 4) * 0.045);
+      }
+    });
 
+    gardenTop = Math.max(...roses.slice(0, FLOWER_COUNT).map((rose) => rose.position.y + rose.scale * 1.32));
     const special = roses[FLOWER_COUNT];
-    special.position.set(0, layout.baseY + 0.05, 1.6);
-    special.scale = 1.12;
+    special.scale = portrait ? 0.78 : 0.95;
+    special.position.set(0, gardenTop - special.scale * 1.6, 1.4);
+  }
+
+  // The moon opens the story behind her name, then steps aside.
+  function placeMoon(duration) {
+    const aspect = window.innerWidth / window.innerHeight;
+    const intro = currentScreen === 'intro';
+    const portrait = aspect < 0.85;
+    const halfH = HALF_FOV * (cameraState.baseZ + 8);
+    const x = intro ? 0 : (portrait ? -0.74 : -0.78) * halfH * aspect;
+    const y = (intro ? 0.52 : portrait ? 0.86 : 0.62) * halfH;
+    const size = intro ? 1.75 : portrait ? 0.42 : 0.95;
+    gsap.to(moon.position, { x, y, duration, ease: 'power2.inOut', overwrite: true });
+    gsap.to(moon.scale, { x: size, y: size, z: size, duration, ease: 'power2.inOut', overwrite: true });
   }
 
   function updateRoses(t) {
     for (let r = 0; r < TOTAL_ROSES; r++) {
       const rose = roses[r];
 
-      const wind = Math.sin(t * 0.55 + rose.phase) * 0.045 + pointerTarget.x * 0.05;
+      const wind = Math.sin(t * 0.55 + rose.phase) * 0.045 + look.x * 0.05;
       dummy.position.set(
         rose.position.x,
-        rose.position.y + groupOffsetY + Math.sin(t * 0.7 + rose.phase) * 0.012,
+        rose.position.y + garden.y + Math.sin(t * 0.7 + rose.phase) * 0.012,
         rose.position.z,
       );
-      dummy.rotation.set(Math.cos(t * 0.42 + rose.phase) * 0.022, 0, wind);
+      dummy.rotation.set(Math.cos(t * 0.42 + rose.phase) * 0.022, rose.turn, wind);
       const breathe = 1 + Math.sin(t * 1.1 + rose.phase) * 0.006;
-      const s = rose.visible ? rose.scale * rose.open * (1 + rose.pulse * 0.14) * breathe : 0;
-      dummy.scale.setScalar(s);
+      dummy.scale.setScalar(rose.visible ? rose.scale * (1 + rose.pulse * 0.1) * breathe : 0);
       dummy.updateMatrix();
 
-      const start = r * PETALS_PER_ROSE;
-      for (let i = 0; i < PETALS_PER_ROSE; i++) {
-        tmpMatrix.multiplyMatrices(dummy.matrix, petalBases[start + i]);
-        petals.setMatrixAt(start + i, tmpMatrix);
-      }
-
-      for (let k = 0; k < 2; k++) {
-        tmpMatrix.multiplyMatrices(dummy.matrix, leafBases[r * 2 + k]);
-        leaves.setMatrixAt(r * 2 + k, tmpMatrix);
-      }
-
-      for (let k = 0; k < 5; k++) {
-        tmpMatrix.multiplyMatrices(dummy.matrix, sepalBases[r * 5 + k]);
-        sepals.setMatrixAt(r * 5 + k, tmpMatrix);
-      }
-
-      stems.setMatrixAt(r, dummy.matrix);
-
-      tmpMatrix.multiplyMatrices(dummy.matrix, coreBases[r]);
-      cores.setMatrixAt(r, tmpMatrix);
-
-      tmpMatrix2.multiplyMatrices(dummy.matrix, receptacleBases[r]);
-      receptacles.setMatrixAt(r, tmpMatrix2);
+      plants.setMatrixAt(r, dummy.matrix);
+      heads.setMatrixAt(r, tmpMatrix.multiplyMatrices(dummy.matrix, headBases[r]));
+      bloomAttribute.setX(r, rose.open);
     }
-
-    petals.instanceMatrix.needsUpdate = true;
-    leaves.instanceMatrix.needsUpdate = true;
-    sepals.instanceMatrix.needsUpdate = true;
-    stems.instanceMatrix.needsUpdate = true;
-    cores.instanceMatrix.needsUpdate = true;
-    receptacles.instanceMatrix.needsUpdate = true;
+    plants.instanceMatrix.needsUpdate = true;
+    heads.instanceMatrix.needsUpdate = true;
+    bloomAttribute.needsUpdate = true;
   }
 
   function animate() {
     if (!running) return;
     frame = requestAnimationFrame(animate);
 
-    const dt = Math.min(clock.getDelta(), 0.05);
-    const t = clock.getElapsedTime();
+    timer.update();
+    const dt = Math.min(timer.getDelta(), 0.05);
+    const t = timer.getElapsed();
 
     if (!document.hidden) {
       if (!reducedMotion) {
         stars.rotation.y += dt * 0.008;
         dust.rotation.y += dt * 0.004;
+        moon.rotation.y += dt * 0.03;
         halo.material.opacity = 0.58 + Math.sin(t * 0.7) * 0.06 + celebration * 0.12;
 
         for (let i = 0; i < dustCount; i++) {
@@ -696,7 +617,7 @@ export function createScene(canvas, { reducedMotion = false } = {}) {
         dustGeo.attributes.position.needsUpdate = true;
       }
 
-      if (petals.visible) updateRoses(reducedMotion ? 0 : t);
+      if (heads.visible) updateRoses(reducedMotion ? 0 : t);
 
       if (!reducedMotion) {
         for (let i = 0; i < fallingCount; i++) {
@@ -717,7 +638,12 @@ export function createScene(canvas, { reducedMotion = false } = {}) {
         falling.instanceMatrix.needsUpdate = true;
       }
 
-      camera.position.set(pointerTarget.x * 0.22, cameraState.y, cameraState.z);
+      halo.position.copy(moon.position);
+      halo.scale.setScalar(5.2 * moon.scale.x);
+      look.x = THREE.MathUtils.damp(look.x, pointerTarget.x, 3, dt);
+      look.y = THREE.MathUtils.damp(look.y, pointerTarget.y, 3, dt);
+      const sway = reducedMotion ? 0 : 0.7;
+      camera.position.set(look.x * sway, cameraState.y - look.y * sway * 0.5, cameraState.z);
       camera.lookAt(0, -0.25, 0);
 
       if (composer && bloomPass && bloomPass.enabled) composer.render();
@@ -745,6 +671,7 @@ export function createScene(canvas, { reducedMotion = false } = {}) {
 
   function onPointerMove(event) {
     pointerTarget.x = (event.clientX / window.innerWidth - 0.5) * 2;
+    pointerTarget.y = (event.clientY / window.innerHeight - 0.5) * 2;
   }
   window.addEventListener('pointermove', onPointerMove, { passive: true });
 
@@ -756,38 +683,43 @@ export function createScene(canvas, { reducedMotion = false } = {}) {
     // A narrow window means a phone: adopt the lighter tier instead of waiting.
     if (tier === 0 && (window.matchMedia('(pointer: coarse)').matches || w < 820)) tier = 1;
     applyQuality();
-    layoutRoses(w / h);
     cameraState.baseZ = w / h < 0.85 ? 11.4 : 10.5;
-    cameraState.z = cameraState.baseZ;
+    layoutRoses(w / h);
+    frameScreen(0);
   }
   window.addEventListener('resize', onResize);
 
+  // Camera, moon and garden height for the current screen; a resize reuses it at 0s.
+  function frameScreen(duration) {
+    const [y, dz] = {
+      intro: [0, 0], garden: [-0.1, 0.4], gallery: [0, 1], letter: [0, 1.4], finale: [0, 0.2],
+    }[currentScreen];
+    gsap.to(cameraState, { y, z: cameraState.baseZ + dz, duration, ease: 'power2.inOut', overwrite: true });
+    // In the finale the garden sinks until its highest petal clears the last words.
+    const skyline = (1 - 2 * Math.min(finaleTextEnd(), 0.88)) * HALF_FOV * (cameraState.baseZ - 0.6) - 0.1;
+    gsap.to(garden, {
+      y: currentScreen === 'finale' ? Math.min(0, skyline - gardenTop) : 0,
+      duration,
+      ease: 'power2.inOut',
+      overwrite: true,
+    });
+    placeMoon(duration);
+  }
+
   function setScreen(id) {
+    currentScreen = id;
     const showRoses = ['garden', 'gallery', 'letter', 'finale'].includes(id);
-    petals.visible = showRoses;
-    leaves.visible = showRoses;
-    sepals.visible = showRoses;
-    stems.visible = showRoses;
-    cores.visible = showRoses;
-    receptacles.visible = showRoses;
+    heads.visible = showRoses;
+    plants.visible = showRoses;
     falling.visible = showRoses;
     ground.visible = showRoses;
 
-    const targetOffset = id === 'finale' ? -1 : 0;
-    const offsetState = { y: groupOffsetY };
-    gsap.to(offsetState, {
-      y: targetOffset,
-      duration: reducedMotion ? 0 : 1.4,
-      ease: 'power2.inOut',
-      onUpdate() {
-        groupOffsetY = offsetState.y;
-      },
-    });
+    frameScreen(reducedMotion ? 0 : 1.6);
 
     if (showRoses && !opened && id === 'garden') {
       opened = true;
       gsap.to(roses.slice(0, FLOWER_COUNT), {
-        open: 1,
+        open: BUD,
         duration: reducedMotion ? 0 : 1.8,
         stagger: 0.1,
         ease: 'power2.out',
@@ -795,38 +727,20 @@ export function createScene(canvas, { reducedMotion = false } = {}) {
       });
     }
 
-    const bz = cameraState.baseZ;
-    const states = {
-      intro: { y: 0, z: bz },
-      garden: { y: -0.1, z: bz + 0.4 },
-      gallery: { y: 0, z: bz + 1.0 },
-      letter: { y: 0, z: bz + 1.4 },
-      finale: { y: 0, z: bz - 0.6 },
-    };
-    const s = states[id] || states.intro;
-    gsap.to(cameraState, {
-      y: s.y,
-      z: s.z,
-      duration: reducedMotion ? 0 : 1.7,
-      ease: 'power2.inOut',
-    });
     if (id === 'finale') celebrate();
   }
 
   function pickRose(clientX, clientY) {
-    if (!petals.visible) return -1;
+    if (!heads.visible) return -1;
     const rect = canvas.getBoundingClientRect();
     pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
     pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
     raycaster.setFromCamera(pointer, camera);
 
-    const hits = raycaster.intersectObjects([petals, leaves, stems], false);
-    for (const hit of hits) {
-      if (hit.instanceId === undefined) continue;
-      if (hit.object === petals) return Math.floor(hit.instanceId / PETALS_PER_ROSE);
-      if (hit.object === leaves) return Math.floor(hit.instanceId / 2);
-      if (hit.object === stems) return hit.instanceId;
-    }
+    // Instances move every frame, so a cached bounding sphere would go stale.
+    heads.computeBoundingSphere();
+    const hit = raycaster.intersectObject(heads, false)[0];
+    if (hit) return hit.instanceId;
 
     // Fingers are not cursors: accept the nearest flower head within a thumb.
     const limit = Math.max(52, Math.min(rect.width, rect.height) * 0.11);
@@ -835,7 +749,7 @@ export function createScene(canvas, { reducedMotion = false } = {}) {
     for (let r = 0; r < TOTAL_ROSES; r++) {
       const rose = roses[r];
       if (!rose.visible) continue;
-      projected.set(rose.position.x, rose.position.y + groupOffsetY, rose.position.z + 0.15);
+      projected.set(rose.position.x, rose.position.y + garden.y, rose.position.z + 0.15);
       projected.project(camera);
       const sx = rect.left + (projected.x * 0.5 + 0.5) * rect.width;
       const sy = rect.top + (-projected.y * 0.5 + 0.5) * rect.height;
@@ -863,21 +777,30 @@ export function createScene(canvas, { reducedMotion = false } = {}) {
     });
     if (!rose.bloomed) {
       rose.bloomed = true;
-      gsap.to(rose, { open: 1, duration: reducedMotion ? 0 : 1.1, ease: 'power2.out' });
+      gsap.to(rose, { open: 1, duration: reducedMotion ? 0 : 2.2, ease: 'power2.inOut' });
     }
     return true;
+  }
+
+  // For keyboards and screen readers: the next flower that has not been opened yet.
+  function bloomNext() {
+    const closed = roses.findIndex((rose) => rose.visible && !rose.bloomed);
+    const index = closed < 0 ? 0 : closed;
+    bloomRose(index);
+    return index;
   }
 
   function revealSpecialRose() {
     const rose = roses[FLOWER_COUNT];
     rose.visible = true;
-    rose.open = 0.35;
+    rose.open = 0;
     gsap.to(rose, { open: 1, duration: reducedMotion ? 0 : 3.2, ease: 'power2.out' });
   }
 
   function celebrate() {
     celebration = 1;
     revealSpecialRose();
+    gsap.to(roses.slice(0, FLOWER_COUNT), { open: 1, duration: reducedMotion ? 0 : 3, stagger: 0.12, ease: 'power2.inOut' });
     if (bloomPass && !reducedMotion) {
       gsap.killTweensOf(bloomPass);
       gsap.fromTo(bloomPass, { strength: 0.24 }, {
@@ -892,11 +815,12 @@ export function createScene(canvas, { reducedMotion = false } = {}) {
   function reset() {
     celebration = 0;
     opened = false;
-    groupOffsetY = 0;
+    garden.y = 0;
     roses.forEach((rose) => {
       rose.bloomed = false;
       rose.pulse = 0;
-      rose.open = rose.special ? 0.35 : 0.88;
+      gsap.killTweensOf(rose);
+      rose.open = 0;
       rose.visible = !rose.special;
     });
     if (bloomPass) {
@@ -920,6 +844,8 @@ export function createScene(canvas, { reducedMotion = false } = {}) {
     textures.map.dispose();
     textures.bump.dispose();
     haloTexture.dispose();
+    sky.dispose();
+    moon.material.map.dispose();
     if (envMap) envMap.dispose();
     if (composer) composer.dispose();
     renderer.dispose();
@@ -939,7 +865,7 @@ export function createScene(canvas, { reducedMotion = false } = {}) {
       get roses() {
         return roses.map((rose) => ({
           x: rose.position.x,
-          y: rose.position.y + groupOffsetY,
+          y: rose.position.y + garden.y,
           z: rose.position.z,
           visible: rose.visible,
         }));
@@ -947,5 +873,5 @@ export function createScene(canvas, { reducedMotion = false } = {}) {
     };
   }
 
-  return { setScreen, pickRose, bloomRose, revealSpecialRose, celebrate, reset, resize: onResize, dispose };
+  return { setScreen, pickRose, bloomRose, bloomNext, reset, dispose };
 }
