@@ -6,6 +6,15 @@
   <meta name="theme-color" content="#1b1434">
   <meta name="description" content="A little world made for Kamla, from Amine.">
   <meta name="robots" content="noindex, nofollow">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://inconnue5.github.io/kamla/">
+  <meta property="og:title" content="For Kamla">
+  <meta property="og:description" content="A little world made for you, from Amine.">
+  <meta property="og:image" content="https://inconnue5.github.io/kamla/card.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Roses under the moon">
+  <meta name="twitter:card" content="summary_large_image">
   <title>Kamla — From Amine ❤️</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -42,7 +51,7 @@
 
     <section class="screen" id="garden" aria-labelledby="garden-title">
       <div class="garden-copy">
-        <span class="eyebrow">A garden, for you</span>
+        <span class="eyebrow" id="gardenNote">A garden, for you</span>
         <h2 id="garden-title" tabindex="-1">I planted these for you</h2>
         <p id="flowerMessage" class="flower-message" role="status">Touch a rose, softly. Each one is keeping a secret for you.</p>
         <button class="text-btn key-only" id="nextFlower">Open the next flower</button>
@@ -94,12 +103,14 @@
 
     <section class="screen" id="letter" aria-labelledby="letter-title">
       <div class="envelope-scene" id="envelopeScene">
-        <button class="envelope" id="envelope" aria-label="Open the letter">
-          <span class="envelope-face"></span>
-          <span class="envelope-flap"></span>
-          <span class="wax">♥</span>
+        <span class="env env-back"></span>
+        <div class="sheet" id="sheet" aria-hidden="true"><span class="fold fold-top"></span><span class="fold fold-mid"></span><span class="fold fold-bottom"></span></div>
+        <button class="env envelope" id="envelope" aria-label="Open the letter">
+          <span class="env-front"></span>
           <span class="envelope-note">For Kamla</span>
         </button>
+        <span class="env env-flap" aria-hidden="true"></span>
+        <span class="env env-seal" aria-hidden="true"><span class="wax wax-left">♥</span><span class="wax wax-right">♥</span></span>
 
         <article class="letter-paper" id="letterPaper" tabindex="0" aria-labelledby="letter-title" inert>
           <span class="eyebrow">A letter from Amine</span>

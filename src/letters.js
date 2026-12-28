@@ -30,6 +30,9 @@ export const FLOWER_MESSAGES = [
   'I could plant a thousand of these and still not have said it all.',
 ];
 
+// After the eleventh rose, when the petals have made a heart.
+export const HEART_MESSAGE = 'You opened them all. The last secret is the simplest one: I love you, Kamla.';
+
 export const ROSE_MESSAGE = 'If I could choose a thousand times, I would still find my way to you.';
 
 export const LETTER_PARAGRAPHS = [

@@ -161,33 +161,47 @@ h1 .heart { font-size: .24em; color: var(--rose); vertical-align: top; margin-le
 }
 .photo-dot.active::before { background: var(--gold); transform: scale(1.5); }
 
-/* Envelope and letter */
+/* Envelope: back, sheet, front, flap and seal are layers, so the paper can slide out */
 .envelope-scene { position: relative; flex: 1; min-height: 0; width: min(620px, 100%); perspective: 1400px; }
-.envelope {
-  position: absolute; left: 50%; top: 50%; width: min(360px, 82vw); aspect-ratio: 11/7;
-  transform: translate(-50%, -50%);
-  border: 0; padding: 0; background: none;
-  transition: transform 1s var(--ease), opacity .6s .3s;
+.env {
+  --w: min(360px, 82vw, 78dvh);
+  position: absolute; left: calc(50% - var(--w) / 2); top: calc(50% - var(--w) * 7 / 22);
+  width: var(--w); height: calc(var(--w) * 7 / 11);
 }
-.envelope.open { transform: translate(-50%, -38%) scale(.92); opacity: 0; }
-.envelope-face { position: absolute; inset: 0; border-radius: 4px; background: #f1d9d2; box-shadow: 0 24px 50px rgba(27,10,30,.5); }
-.envelope-flap {
-  position: absolute; inset: 0; z-index: 3;
-  background: linear-gradient(#fbeae1, #e6bfc1);
+.opened .env { display: none; }
+.env-back { z-index: 1; border-radius: 4px; background: #d3a9a8; box-shadow: 0 24px 50px rgba(27,10,30,.5); }
+.envelope { z-index: 3; border: 0; padding: 0; background: none; }
+.env-front {
+  position: absolute; inset: 0; border-radius: 4px;
+  background: linear-gradient(#f4dfd8, #ecd0ca);
+  clip-path: polygon(0 0, 50% 56%, 100% 0, 100% 100%, 0 100%);
+}
+.env-flap {
+  z-index: 4;
+  background: linear-gradient(#fbeae1, #dba9b0);
   clip-path: polygon(0 0, 100% 0, 50% 62%);
-  transform-origin: top; transition: transform .9s var(--ease);
+  transform-origin: top;
 }
-.envelope.open .envelope-flap { transform: rotateX(180deg); }
+.env-seal { z-index: 5; }
 .wax {
-  position: absolute; left: 50%; top: 58%; z-index: 4; width: 60px; height: 60px; border-radius: 50%;
-  display: grid; place-items: center; color: #ffe3e8; font-size: 24px;
+  position: absolute; left: calc(50% - 32px); top: calc(58% - 32px); width: 64px; height: 64px; border-radius: 50%;
+  display: grid; place-items: center; color: #ffe3e8; font-size: 26px;
   background: radial-gradient(circle at 35% 30%, #d14b72, #8e1f42);
-  box-shadow: 0 5px 12px rgba(74,20,40,.45), inset 0 0 0 5px rgba(120,20,55,.4);
-  transform: translate(-50%, -50%); transition: transform .3s;
+  box-shadow: inset 0 0 0 5px rgba(120,20,55,.4);
 }
-.envelope:hover .wax { transform: translate(-50%, -50%) scale(1.08); }
-.envelope-note { position: absolute; right: 20px; bottom: 14px; z-index: 2; font: 400 28px/1 var(--hand); color: #8e2f50; }
+.wax-left { clip-path: polygon(0 0, 54% 0, 44% 22%, 56% 42%, 45% 62%, 55% 80%, 48% 100%, 0 100%); }
+.wax-right { clip-path: polygon(54% 0, 100% 0, 100% 100%, 48% 100%, 55% 80%, 45% 62%, 56% 42%, 44% 22%); }
+.env-seal { filter: drop-shadow(0 5px 6px rgba(74,20,40,.45)); transition: scale .3s; transform-origin: 50% 58%; }
+.envelope:hover ~ .env-seal { scale: 1.06; }
+.envelope-note { position: absolute; right: 20px; bottom: 14px; font: 400 28px/1 var(--hand); color: #8e2f50; }
 .letter-hint { position: absolute; bottom: calc(40px + env(safe-area-inset-bottom)); transition: opacity .4s, visibility .4s; }
+
+/* The letter folded in three; swapped for the real one once it lies flat */
+.sheet { position: absolute; left: 50%; visibility: hidden; transform-style: preserve-3d; }
+.fold { position: absolute; left: 0; width: 100%; height: 33.4%; background: var(--paper); backface-visibility: visible; }
+.fold-top { top: 0; transform-origin: bottom; transform: rotateX(-179deg); border-radius: 4px 4px 0 0; background: linear-gradient(var(--paper) 80%, #f3e3dc); }
+.fold-mid { top: 33.3%; }
+.fold-bottom { top: 66.6%; transform-origin: top; transform: rotateX(178deg); border-radius: 0 0 4px 4px; background: linear-gradient(#f3e3dc, var(--paper) 20%); }
 
 .letter-paper {
   position: absolute; inset: 0; margin: auto; height: fit-content; max-height: 100%;
@@ -196,16 +210,16 @@ h1 .heart { font-size: .24em; color: var(--rose); vertical-align: top; margin-le
   background: var(--paper); color: var(--ink); text-align: left;
   box-shadow: 0 24px 60px rgba(27,10,30,.5);
   scrollbar-width: thin; scrollbar-color: #d9a9b4 transparent;
-  opacity: 0; transform: translateY(40px) scaleY(.3); pointer-events: none;
-  transition: transform 1s var(--ease), opacity .6s ease;
+  visibility: hidden; pointer-events: none;
 }
-.letter-paper.open { opacity: 1; transform: none; pointer-events: auto; }
+.letter-paper.open { visibility: visible; pointer-events: auto; }
 .letter-paper .eyebrow, .letter-paper h2, .signature { color: #a02c50; }
-.letter-paper h2 { margin: 4px 0 18px; font-size: 42px; }
-.letter-line { margin-bottom: 1em; line-height: 1.55; }
-.letter-paper .signature { font: 400 32px/1.2 var(--hand); text-align: right; white-space: pre-line; }
+.letter-paper h2 { margin: 4px 0 18px; font: 600 46px/1 var(--hand); }
+.letter-line { margin-bottom: .9em; font: 400 25px/1.32 var(--hand); }
+.word { display: inline-block; }
+.letter-paper .signature { font: 400 34px/1.2 var(--hand); text-align: right; white-space: pre-line; }
 .final-heart { text-align: center; font-size: 26px; color: var(--rose-deep); opacity: 0; transform: scale(.4); }
-.final-heart.show { animation: heartIn 1.2s var(--ease) 2.4s forwards; }
+.final-heart.show { animation: heartIn 1.2s var(--ease) .2s forwards; }
 @keyframes heartIn { to { opacity: 1; transform: none; } }
 
 /* Finale: words in the sky, roses below */
@@ -227,13 +241,15 @@ h1 .heart { font-size: .24em; color: var(--rose); vertical-align: top; margin-le
   .screen { padding-top: calc(60px + env(safe-area-inset-top)); padding-bottom: calc(16px + env(safe-area-inset-bottom)); gap: 8px; }
   h2 { font-size: 30px; }
   .gallery-stage { --w: max(130px, min(320px, 76vw, (100dvh - 350px) * .8)); }
-  .gallery-copy .eyebrow, .garden-copy .eyebrow { display: none; }
+  .gallery-copy .eyebrow, .garden-copy .eyebrow:not(.counting) { display: none; }
+  .flower-message.spoken { font-size: 25px; }
   .final-content { gap: 8px; }
   .final-first { font-size: 25px; }
   .soft-line { font-size: 19px; }
   .forever { font-size: 44px; }
 }
 @media (max-height: 480px) {
+  .envelope-scene { width: min(620px, 100% - 260px); } /* clear of the music button */
   .screen { padding-top: 14px; }
   #intro { padding-bottom: 20px; }
   .intro-content { gap: 8px; }

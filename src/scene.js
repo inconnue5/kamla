@@ -249,7 +249,7 @@ function instanced(geo, mat, count) {
   return mesh;
 }
 
-export function createScene(canvas, { reducedMotion = false, finaleTextEnd = () => 0.7 } = {}) {
+export function createScene(canvas, { reducedMotion = false, finaleTextEnd = () => 0.7, gardenTextEnd = () => 0.3 } = {}) {
   let renderer;
   try {
     renderer = new THREE.WebGLRenderer({
@@ -471,6 +471,68 @@ export function createScene(canvas, { reducedMotion = false, finaleTextEnd = () 
   }
   if (falling.instanceColor) falling.instanceColor.needsUpdate = true;
 
+  // Her reward for opening every rose: petals leave the flowers and gather into a
+  // heart around the moon.
+  const HEART_PETALS = coarse ? 150 : 210;
+  const heart = { t: 0, on: false, x: 0, y: 0, size: 1 };
+  const heartMesh = new THREE.InstancedMesh(petalGeo, new THREE.MeshStandardMaterial({
+    side: THREE.DoubleSide,
+    roughness: 0.5,
+    emissive: 0x5a1026,
+    emissiveIntensity: 0.6,
+  }), HEART_PETALS);
+  heartMesh.frustumCulled = false;
+  heartMesh.visible = false;
+  heartMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  scene.add(heartMesh);
+  const heartPetals = [];
+  {
+    const rand = makeRng(SEED + 5);
+    const outline = new THREE.CatmullRomCurve3(Array.from({ length: 80 }, (_, i) => {
+      const a = (i / 80) * Math.PI * 2;
+      return new THREE.Vector3(
+        16 * Math.sin(a) ** 3 / 17,
+        (13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a) + 2.5) / 17,
+        0,
+      );
+    }), true);
+    for (let i = 0; i < HEART_PETALS; i++) {
+      const at = outline.getPointAt(i / HEART_PETALS); // evenly spaced along the line
+      const spread = 1 + (rand() - 0.5) * 0.16;
+      heartPetals.push({
+        rose: i % FLOWER_COUNT,
+        x: at.x * spread,
+        y: at.y * spread,
+        z: (rand() - 0.5) * 0.3,
+        delay: rand() * 0.45,
+        bend: (rand() - 0.5) * 2.4,
+        rot: [rand() * 6.28, rand() * 6.28, rand() * 6.28],
+        size: 0.75 + rand() * 0.5,
+      });
+      heartMesh.setColorAt(i, new THREE.Color(ROSE_COLORS[i % ROSE_COLORS.length]));
+    }
+  }
+
+  function updateHeart(t) {
+    const beat = 1 + 0.035 * Math.max(0, Math.sin(t * 2.6)) ** 3;
+    heartPetals.forEach((p, i) => {
+      const from = roses[p.rose].position;
+      const k = THREE.MathUtils.smootherstep((heart.t - p.delay) / (1 - 0.45), 0, 1);
+      const arc = Math.sin(k * Math.PI);
+      dummy.position.set(
+        THREE.MathUtils.lerp(from.x, heart.x + p.x * heart.size * beat, k) + arc * p.bend,
+        THREE.MathUtils.lerp(from.y + garden.y, heart.y + p.y * heart.size * beat, k),
+        THREE.MathUtils.lerp(from.z, p.z, k) + arc * 0.8,
+      );
+      const spin = (1 - k) * 5 + Math.sin(t * 0.8 + i) * 0.16;
+      dummy.rotation.set(p.rot[0] + spin, p.rot[1] + spin * 0.6, p.rot[2]);
+      dummy.scale.setScalar(Math.min(1, k * 6) * p.size * heart.size * 0.21);
+      dummy.updateMatrix();
+      heartMesh.setMatrixAt(i, dummy.matrix);
+    });
+    heartMesh.instanceMatrix.needsUpdate = true;
+  }
+
   let composer = null;
   let bloomPass = null;
   try {
@@ -554,6 +616,14 @@ export function createScene(canvas, { reducedMotion = false, finaleTextEnd = () 
 
   // The moon opens the story behind her name, then steps aside.
   function placeMoon(duration) {
+    if (heart.on && currentScreen === 'garden') {
+      // Same spot on screen as the heart, but much further away.
+      const far = (cameraState.baseZ + 0.4 + 8) / (cameraState.baseZ + 0.4);
+      const y = (heart.y + heart.size * 0.2) * far;
+      gsap.to(moon.position, { x: 0, y, duration, ease: 'power2.inOut', overwrite: true });
+      gsap.to(moon.scale, { x: heart.size * far * 0.66, y: heart.size * far * 0.66, duration, ease: 'power2.inOut', overwrite: true });
+      return;
+    }
     const aspect = window.innerWidth / window.innerHeight;
     const intro = currentScreen === 'intro';
     const portrait = aspect < 0.85;
@@ -611,6 +681,8 @@ export function createScene(canvas, { reducedMotion = false, finaleTextEnd = () 
       }
 
       if (heads.visible) updateRoses(reducedMotion ? 0 : t);
+      heartMesh.visible = heart.t > 0.001;
+      if (heartMesh.visible) updateHeart(reducedMotion ? 0 : t);
 
       if (!reducedMotion) {
         for (let i = 0; i < fallingCount; i++) {
@@ -688,15 +760,34 @@ export function createScene(canvas, { reducedMotion = false, finaleTextEnd = () 
       intro: [0, 0], garden: [-0.1, 0.4], gallery: [0, 1], letter: [0, 1.4], finale: [0, 0.2],
     }[currentScreen];
     gsap.to(cameraState, { y, z: cameraState.baseZ + dz, duration, ease: 'power2.inOut', overwrite: true });
-    // In the finale the garden sinks until its highest petal clears the last words.
-    const skyline = (1 - 2 * Math.min(finaleTextEnd(), 0.88)) * HALF_FOV * (cameraState.baseZ - 0.6) - 0.35; // the camera looks slightly down
-    gsap.to(garden, {
-      y: currentScreen === 'finale' ? Math.min(0, skyline - gardenTop) : 0,
-      duration,
-      ease: 'power2.inOut',
-      overwrite: true,
-    });
+    // World height, at the flowers' depth, of a point on the screen (0 top, 1 bottom).
+    // The camera looks slightly down.
+    const worldY = (f) => (1 - 2 * f) * HALF_FOV * (cameraState.baseZ - 0.6) - 0.35;
+    let sink = 0;
+    // The garden sinks until its highest petal clears the last words.
+    if (currentScreen === 'finale') sink = worldY(Math.min(finaleTextEnd(), 0.88)) - gardenTop;
+    if (currentScreen === 'garden' && heart.on) {
+      const top = gardenTextEnd() + 0.02;
+      const bottom = Math.max(top + 0.24, 0.66);
+      sink = worldY(bottom) - gardenTop;
+      const room = worldY(top) - worldY(bottom);
+      const wide = HALF_FOV * cameraState.baseZ * (window.innerWidth / window.innerHeight);
+      heart.size = Math.min(room / 2.2, wide * 0.78);
+      heart.y = (worldY(top) + worldY(bottom)) / 2;
+    }
+    gsap.to(garden, { y: Math.min(0, sink), duration, ease: 'power2.inOut', overwrite: true });
     placeMoon(duration);
+  }
+
+  function gatherHeart(t, duration) {
+    gsap.to(heart, { t, duration: reducedMotion ? 0 : duration, ease: 'none', overwrite: true });
+  }
+
+  function showHeart() {
+    if (heart.on) return;
+    heart.on = true;
+    frameScreen(reducedMotion ? 0 : 2.4);
+    gatherHeart(1, 4.5);
   }
 
   function setScreen(id) {
@@ -704,19 +795,20 @@ export function createScene(canvas, { reducedMotion = false, finaleTextEnd = () 
     const showRoses = ['garden', 'gallery', 'letter', 'finale'].includes(id);
     heads.visible = showRoses;
     plants.visible = showRoses;
-    falling.visible = showRoses;
+    falling.visible = showRoses && !reducedMotion;
 
     frameScreen(reducedMotion ? 0 : 1.6);
+    if (heart.on) gatherHeart(id === 'garden' ? 1 : 0, id === 'garden' ? 3 : 0.6);
 
     if (showRoses && !opened && id === 'garden') {
       opened = true;
-      gsap.to(roses.slice(0, FLOWER_COUNT), {
+      // One tween per rose: a tap must be able to cancel just its own.
+      roses.slice(0, FLOWER_COUNT).forEach((rose, i) => gsap.to(rose, {
         open: BUD,
         duration: reducedMotion ? 0 : 1.8,
-        stagger: 0.1,
         ease: 'power2.out',
-        delay: reducedMotion ? 0 : 0.4,
-      });
+        delay: reducedMotion ? 0 : 0.4 + i * 0.1,
+      }));
     }
 
     if (id === 'finale') celebrate();
@@ -806,7 +898,9 @@ export function createScene(canvas, { reducedMotion = false, finaleTextEnd = () 
   function celebrate() {
     celebration = 1;
     revealSpecialRose();
-    gsap.to(roses.slice(0, FLOWER_COUNT), { open: 1, duration: reducedMotion ? 0 : 3, stagger: 0.12, ease: 'power2.inOut' });
+    roses.slice(0, FLOWER_COUNT).forEach((rose, i) => gsap.to(rose, {
+      open: 1, duration: reducedMotion ? 0 : 3, delay: reducedMotion ? 0 : i * 0.12, ease: 'power2.inOut',
+    }));
     if (bloomPass && !reducedMotion) {
       gsap.killTweensOf(bloomPass);
       gsap.fromTo(bloomPass, { strength: 0.24 }, {
@@ -822,6 +916,9 @@ export function createScene(canvas, { reducedMotion = false, finaleTextEnd = () 
     celebration = 0;
     opened = false;
     garden.y = 0;
+    gsap.killTweensOf(heart);
+    heart.on = false;
+    heart.t = 0;
     roses.forEach((rose) => {
       rose.bloomed = false;
       rose.pulse = 0;
@@ -880,5 +977,7 @@ export function createScene(canvas, { reducedMotion = false, finaleTextEnd = () 
     };
   }
 
-  return { setScreen, pickRose, nearestRose, invite, bloomRose, bloomNext, reset, dispose };
+  return { setScreen, pickRose, nearestRose, invite, bloomRose, bloomNext, showHeart,
+    bloomedCount: () => roses.filter((rose) => rose.bloomed && !rose.special).length,
+    reset, dispose };
 }

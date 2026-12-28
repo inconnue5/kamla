@@ -1,7 +1,7 @@
 import gsap from 'gsap';
 import { createMusic } from './music.js';
 import {
-  FLOWER_MESSAGES, ROSE_MESSAGE, LETTER_PARAGRAPHS, LETTER_SIGNATURE,
+  FLOWER_MESSAGES, HEART_MESSAGE, ROSE_MESSAGE, LETTER_PARAGRAPHS, LETTER_SIGNATURE,
   FINALE, GALLERY_CAPTIONS,
 } from './letters.js';
 
@@ -27,6 +27,7 @@ async function load() {
     const { createScene } = await import('./scene.js');
     scene = createScene(document.getElementById('scene'), {
       reducedMotion,
+      gardenTextEnd: () => document.querySelector('.garden-copy').getBoundingClientRect().bottom / window.innerHeight,
       finaleTextEnd: () => document.querySelector('.final-content').getBoundingClientRect().bottom / window.innerHeight,
     });
   } catch (error) { /* the CSS sky takes over */ }
@@ -113,12 +114,37 @@ function chime(frequency = 660) {
 /* ---------- Flower messages ---------- */
 const flowerMessage = document.getElementById('flowerMessage');
 const FLOWER_HINT = flowerMessage.textContent;
-function showFlowerMessage(index) {
-  flowerMessage.textContent = index === FLOWER_COUNT ? ROSE_MESSAGE : FLOWER_MESSAGES[index % FLOWER_MESSAGES.length];
+const gardenNote = document.getElementById('gardenNote');
+const GARDEN_NOTE = gardenNote.textContent;
+function say(text) {
+  flowerMessage.textContent = text;
   flowerMessage.classList.add('spoken');
+  if (!reducedMotion) gsap.fromTo(flowerMessage, { opacity: 0, y: 8 }, { opacity: 1, y: 0, duration: .6, overwrite: true });
+}
+function showFlowerMessage(index) {
+  say(index === FLOWER_COUNT ? ROSE_MESSAGE : FLOWER_MESSAGES[index % FLOWER_MESSAGES.length]);
   if (petals.childElementCount < 20) shower(5);
   chime(580 + (index % 7) * 80);
-  if (!reducedMotion) gsap.fromTo(flowerMessage, { opacity: 0, y: 8 }, { opacity: 1, y: 0, duration: .6, overwrite: true });
+  const found = scene ? scene.bloomedCount() : Math.min(fallbackFlower, FLOWER_COUNT);
+  gardenNote.textContent = `${found} of ${FLOWER_COUNT} secrets`;
+  gardenNote.classList.add('counting');
+  if (found === FLOWER_COUNT) waitForHeart();
+}
+
+/* The eleventh secret gets time to be read before the petals gather. */
+let heartTimer = null;
+let heartShown = false;
+function waitForHeart() {
+  if (heartShown || heartTimer) return;
+  heartTimer = setTimeout(() => {
+    heartTimer = null;
+    if (current !== 'garden') return;
+    heartShown = true;
+    gardenNote.textContent = GARDEN_NOTE;
+    say(HEART_MESSAGE);
+    scene?.showHeart();
+    [523, 659, 784, 1047].forEach((note, i) => setTimeout(() => chime(note), i * 260));
+  }, 4200);
 }
 
 document.getElementById('scene').addEventListener('click', (event) => {
@@ -135,7 +161,7 @@ document.getElementById('scene').addEventListener('pointermove', (event) => {
 setInterval(() => { if (current === 'garden' && !document.hidden) scene?.invite(); }, 3500);
 let fallbackFlower = 0;
 document.getElementById('nextFlower').addEventListener('click', () => {
-  showFlowerMessage(scene ? scene.bloomNext() : fallbackFlower++);
+  showFlowerMessage(scene ? scene.bloomNext() : fallbackFlower++ % FLOWER_COUNT);
 });
 
 /* ---------- Gallery ---------- */
@@ -229,7 +255,13 @@ const letterBody = document.getElementById('letterBody');
 LETTER_PARAGRAPHS.forEach((text) => {
   const p = document.createElement('p');
   p.className = 'letter-line';
-  p.textContent = text;
+  // One span per word, so the pen can write them one after the other.
+  text.split(' ').forEach((word, i) => {
+    const span = document.createElement('span');
+    span.className = 'word';
+    span.textContent = word;
+    p.append(i ? ' ' : '', span);
+  });
   letterBody.appendChild(p);
 });
 const signatureEl = document.getElementById('letterSignature');
@@ -239,28 +271,105 @@ const envelope = document.getElementById('envelope');
 const letterPaper = document.getElementById('letterPaper');
 const letterHint = document.getElementById('letterHint');
 const toFinale = document.getElementById('toFinale');
+const finalHeart = document.getElementById('finalHeart');
+const envelopeScene = document.getElementById('envelopeScene');
+const HINT_SEAL = letterHint.textContent;
 let letterOpened = false;
+let letterShow = null;
+
+function finishLetter() {
+  letterHint.classList.add('hidden');
+  finalHeart.classList.add('show');
+  toFinale.classList.remove('hidden');
+}
+
+function readLetter() {
+  letterPaper.classList.add('open');
+  letterPaper.inert = false;
+  letterPaper.scrollTop = 0;
+  letterPaper.focus({ preventScroll: true });
+}
+
+/* The seal cracks, the paper slides out, unfolds in three, and he writes. */
 function openEnvelope() {
   if (letterOpened) return;
   letterOpened = true;
-  chime(720);
-  envelope.classList.add('open');
   envelope.inert = true;
   letterHint.classList.add('hidden');
-  setTimeout(() => {
-    letterPaper.classList.add('open');
-    letterPaper.inert = false;
-    letterPaper.scrollTop = 0;
-    letterPaper.focus({ preventScroll: true });
-    if (!reducedMotion) {
-      gsap.fromTo('.letter-line', { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: .9, stagger: .18, ease: 'power2.out', delay: .8 });
-      gsap.fromTo(signatureEl, { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 1, delay: 1.7 });
-    }
-    document.getElementById('finalHeart').classList.add('show');
-    setTimeout(() => toFinale.classList.remove('hidden'), reducedMotion ? 200 : 2600);
-  }, reducedMotion ? 100 : 900);
+  chime(720);
+  if (reducedMotion) {
+    envelopeScene.classList.add('opened');
+    readLetter();
+    finishLetter();
+    return;
+  }
+
+  // The folded sheet is the real letter's size, shrunk until its middle third fits inside.
+  const paper = { w: letterPaper.offsetWidth, h: letterPaper.offsetHeight, top: letterPaper.offsetTop };
+  const env = { w: envelope.offsetWidth, h: envelope.offsetHeight };
+  const inside = Math.min((env.w * .92) / paper.w, (env.h * .9) / (paper.h / 3));
+  const home = envelope.offsetTop + env.h / 2 - (paper.top + paper.h / 2);
+  gsap.set('#sheet', { width: paper.w, height: paper.h, top: paper.top, xPercent: -50, y: home, scale: inside, autoAlpha: 1, zIndex: 2 });
+
+  const words = [...letterBody.querySelectorAll('.word')];
+  const PEN = .065;
+  let follow = true;
+  const letGo = () => { follow = false; };
+  letterPaper.addEventListener('wheel', letGo, { once: true, passive: true });
+  letterPaper.addEventListener('touchmove', letGo, { once: true, passive: true });
+
+  letterShow = gsap.timeline({ onComplete: finishLetter })
+    .to('.env-seal', { keyframes: { x: [0, -3, 3, -2, 0] }, duration: .3 })
+    .to('.wax-left', { x: -26, y: 70, rotation: -50, autoAlpha: 0, duration: .8, ease: 'power2.in' })
+    .to('.wax-right', { x: 30, y: 80, rotation: 60, autoAlpha: 0, duration: .8, ease: 'power2.in' }, '<.06')
+    .to('.env-flap', { rotationX: 180, duration: .9, ease: 'power2.inOut' }, '-=.45')
+    .set('.env-flap', { zIndex: 1, filter: 'brightness(.86)' }, '-=.45')
+    .to('#sheet', { y: home - env.h * .8, duration: 1, ease: 'power2.inOut' })
+    .set('#sheet', { zIndex: 6 })
+    .to('.env', { y: 160, autoAlpha: 0, duration: .7, ease: 'power2.in' })
+    .to('#sheet', { y: 0, scale: 1, duration: .9, ease: 'power3.inOut' }, '<')
+    .to('.fold-top', { rotationX: 0, duration: .8, ease: 'power2.inOut' }, '-=.15')
+    .to('.fold-bottom', { rotationX: 0, duration: .8, ease: 'power2.inOut' }, '-=.45')
+    .call(() => {
+      readLetter();
+      letterHint.textContent = 'Touch the letter to see it all';
+      letterHint.classList.remove('hidden');
+    })
+    .set('#sheet', { autoAlpha: 0 }, '+=.05')
+    .fromTo(words, { clipPath: 'inset(-20% 100% -30% 0%)' }, {
+      clipPath: 'inset(-20% -10% -30% 0%)',
+      duration: .16,
+      stagger: PEN,
+      ease: 'none',
+      onUpdate() {
+        // Keep the line being written in view, until she scrolls for herself.
+        const word = words[Math.min(words.length - 1, Math.floor(this.time() / PEN))];
+        const end = word.offsetTop + word.offsetHeight + 40;
+        if (follow && end > letterPaper.scrollTop + letterPaper.clientHeight) {
+          letterPaper.scrollTo({ top: end - letterPaper.clientHeight * .55, behavior: 'smooth' });
+        }
+      },
+    })
+    .fromTo(signatureEl, { clipPath: 'inset(-20% 100% -20% 0%)' }, { clipPath: 'inset(-20% -5% -20% 0%)', duration: 1.4, ease: 'none',
+      onStart: () => { if (follow) letterPaper.scrollTo({ top: letterPaper.scrollHeight, behavior: 'smooth' }); } }, '+=.3');
 }
 envelope.addEventListener('click', openEnvelope);
+letterPaper.addEventListener('click', () => { if (letterShow && letterShow.progress() < 1) letterShow.progress(1); });
+
+function closeLetter() {
+  letterShow?.kill();
+  letterShow = null;
+  letterOpened = false;
+  gsap.set(['.env', '.wax', '.fold', '#sheet', '.word', signatureEl], { clearProps: 'all' });
+  envelopeScene.classList.remove('opened');
+  envelope.inert = false;
+  letterPaper.classList.remove('open');
+  letterPaper.inert = true;
+  finalHeart.classList.remove('show');
+  toFinale.classList.add('hidden');
+  letterHint.textContent = HINT_SEAL;
+  letterHint.classList.remove('hidden');
+}
 
 /* ---------- Finale copy ---------- */
 document.getElementById('finalNames').textContent = FINALE.names;
@@ -287,6 +396,7 @@ function go(id, { fromHistory = false } = {}) {
       { opacity: 1, y: 0, duration: .9, stagger: .08, ease: 'power2.out', delay: .15, overwrite: true });
   }
   active?.querySelector('h1, h2')?.focus({ preventScroll: true });
+  if (id === 'garden' && scene?.bloomedCount() === FLOWER_COUNT) waitForHeart();
   if (id === 'gallery') restartPhotoTimer();
   else stopPhotoTimer();
 
@@ -310,14 +420,13 @@ document.getElementById('replay').addEventListener('click', () => {
   petals.innerHTML = '';
   autoTurn = !reducedMotion;
   showPhoto(0);
-  letterOpened = false;
-  envelope.classList.remove('open');
-  envelope.inert = false;
-  letterHint.classList.remove('hidden');
-  letterPaper.classList.remove('open');
-  letterPaper.inert = true;
-  document.getElementById('finalHeart').classList.remove('show');
-  toFinale.classList.add('hidden');
+  closeLetter();
+  clearTimeout(heartTimer);
+  heartTimer = null;
+  heartShown = false;
+  fallbackFlower = 0;
+  gardenNote.textContent = GARDEN_NOTE;
+  gardenNote.classList.remove('counting');
   flowerMessage.classList.remove('spoken');
   flowerMessage.textContent = FLOWER_HINT;
   scene?.reset();
